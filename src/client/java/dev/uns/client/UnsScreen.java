@@ -1,0 +1,1979 @@
+package dev.uns.client;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.PlayerFaceExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.*;
+import net.minecraft.network.chat.Component;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
+
+/**
+ * The Uns dashboard. Everything is painted by the CPU canvas into one texture that is sized to the
+ * current GUI scale, so text stays sharp. Layout is responsive: the virtual window grows or shrinks
+ * with the available space instead of being scaled as a fixed picture.
+ */
+public final class UnsScreen extends Screen {
+    private static final float MIN_W=900,MIN_H=640,MAX_W=1320,MAX_H=820,SIDE_W=212;
+    private enum Page { PROFILE, MODULES, WEBHOOKS, SETTINGS, SKILL_XP }
+    private static final String[] PAGE_TITLES={"Profile","Modules","Webhooks","Settings","Skill XP"};
+    private static final String[] PAGE_SUBTITLES={"Your overview and activity","Manage modules","Discord and integrations","Client settings","Your tracked skill gains"};
+    private static final String[] PAGE_ICONS={"user","grid","globe","gear","up"};
+    private static final int[] PLACE_COLORS={0xff53cbb7,0xfff4b663,0xffdf8067,0xff81a8d2,0xffa8bf79,0xffb995cb};
+
+    private Page page=UnsClient.STATS.flag("rememberPage",true)
+        ?Page.values()[UnsClient.STATS.option("lastPage",0,Page.values().length)]:Page.PROFILE;
+    private final SmoothCanvas g=new SmoothCanvas();
+    private final Ui ui=new Ui(g);
+    private final DashboardTexture surface=new DashboardTexture();
+    private float W=MAX_W,H=MAX_H,scale=1;
+    private int panelX,panelY,panelWidth,panelHeight;
+    private float scroll,targetScroll,maxScroll,dScroll,dTarget,dMax;
+    private long pageStarted=System.nanoTime(),openedAt=pageStarted,animationUntil=pageStarted+300_000_000L,lastDraw;
+    private String lastSignature="";
+    private boolean wasAnimating;
+    private double mx=-1000,my=-1000;
+    private int revision;
+    private int selectedModuleGroup, skillPeriod;
+    private boolean forceRedraw;
+
+    // Input state.
+    private boolean searchFocus,selectAll,binding,autoBinding,freelookBinding,itemLockBinding,itemSearchBinding,textEditing,textSelectAll,slayerLocationsExpanded;
+    private String query="",bindNotice="",textDraft="",textEditingKey="";
+    private int textCursor,placeScroll,slayerConfigPage,dialog=-1;
+    private int partyEditor=-1;
+    private static final int LOCATION_PAGE=6;
+    private List<SlayerLocations.Place> places=List.of();
+    private int locationOffset,locationMax;
+    private String locationQuery="";
+    private float textInner=300;
+    private long hudResetArmedUntil;
+    private boolean searchClicked,boxed;
+
+    // Geometry recorded while drawing, used by later input handling.
+    private float[] placeRect=new float[4],chartRect=new float[4];
+    private final List<Face> faces=new ArrayList<>();
+    private Face profileFace;
+    private record Face(float x,float y,float size,float top,float bottom) {}
+    private record Row(float h,String keys,RowDraw draw) {}
+    private interface RowDraw { void draw(float x,float y,float w,float h); }
+
+    private boolean moduleEnabled(int i) {
+        return switch(i) {
+            case 0 -> UnsClient.STATS.trackPlaytime;
+            case 1 -> UnsClient.STATS.trackLocations;
+            case 2 -> UnsClient.STATS.commissionMarkers;
+            case 9 -> UnsClient.STATS.autoClickEnabled();
+            case 10 -> UnsClient.STATS.flag("experiments",false);
+            case 11 -> UnsClient.STATS.flag("particles",false);
+            case 12 -> false;
+            case 13 -> UnsClient.STATS.flag("bars",false);
+            case 14 -> UnsClient.STATS.flag("rarity",false);
+            case 15 -> UnsClient.STATS.flag("hideThirdPerson",false);
+            case 16 -> UnsClient.STATS.flag("abilityReady",false);
+            case 17 -> UnsClient.STATS.flag("entityGlow",false);
+            case 18 -> Freelook.active();
+            case 19 -> UnsClient.STATS.flag("hidePlayerFire",false);
+            case 20 -> UnsClient.STATS.flag("slayer",false);
+            case 21 -> UnsClient.STATS.flag("dropAlerts",false);
+            case 22 -> UnsClient.STATS.flag("abilityCooldownHud",false);
+            case 23 -> UnsClient.STATS.flag("eventAlerts",false);
+            case 24 -> UnsClient.STATS.flag("forgeAlerts",false);
+            case 25 -> UnsClient.STATS.flag("fireSaleAlerts",false);
+            case 26 -> false;
+            case 27 -> UnsClient.STATS.flag("fuelNotifications",false);
+            case 28 -> false;
+            case 29 -> UnsClient.STATS.flag("hideXpBalls",false);
+            case 30 -> UnsClient.STATS.flag("itemLock",false);
+            case 31 -> UnsClient.STATS.flag("sackNotifications",true);
+            case 32 -> UnsClient.STATS.flag("completedCommission",false);
+            case 33 -> UnsClient.STATS.flag("sackValue",true);
+            case 34 -> UnsClient.STATS.flag("partyAssist",false);
+            case 35 -> UnsClient.STATS.flag("copyMessage",true);
+            case 36 -> UnsClient.STATS.flag("metalDetectorSolver",false);
+            case 37 -> UnsClient.STATS.flag("itemSearch",true);
+            case 38 -> UnsClient.STATS.flag("commissionHighlight",false);
+            case 39 -> UnsClient.STATS.flag("fishingTimer",false);
+            case 40 -> UnsClient.STATS.flag("storagePreview",false);
+            case 41 -> UnsClient.STATS.flag("treasureChestSolver",false);
+            default -> UnsClient.STATS.extra(i-3);
+        };
+    }
+
+    public UnsScreen() { super(Component.literal("Uns")); }
+    @Override public boolean isPauseScreen() { return false; }
+    @Override public void extractBackground(GuiGraphicsExtractor graphics,int mouseX,int mouseY,float delta) {
+        // The dashboard supplies its own overlay over the live world.
+    }
+
+    // =====================================================================================
+    // Frame
+    // =====================================================================================
+    @Override public void extractRenderState(GuiGraphicsExtractor graphics,int mouseX,int mouseY,float delta) {
+        if(width<=0 || height<=0) return;
+        Ui.theme(UnsClient.STATS.option("uiTheme",Ui.DEFAULT_THEME,Ui.THEMES.length));
+        // Pick a virtual window size from the GUI size so text is readable at every GUI scale.
+        float mul=switch(UnsClient.STATS.option("uiScale",1,3)) { case 0 -> .86f; case 2 -> 1.2f; default -> 1f; };
+        int gs=Math.max(1,minecraft.getWindow().getGuiScale());
+        float s=Math.min(Math.max(.68f,1.10f/gs)*mul,Math.min(width*.95f/MIN_W,height*.93f/MIN_H));
+        panelWidth=Math.max(1,Math.round(Math.min(MAX_W,width*.95f/s)*s));
+        panelHeight=Math.max(1,Math.round(Math.min(MAX_H,height*.93f/s)*s));
+        W=panelWidth/s;H=panelHeight/s;scale=s;
+        panelX=(width-panelWidth)/2;panelY=(height-panelHeight)/2;
+        long now=System.nanoTime();
+        boolean motion=UnsClient.STATS.flag("uiAnimations",true);
+        float openT=motion?Math.min(1,(now-openedAt)/200_000_000f):1;
+        float open=1-(float)Math.pow(1-openT,3);
+        panelY+=Math.round((1-open)*10);
+        mx=(mouseX-panelX)/scale;my=(mouseY-panelY)/scale;
+        if(Math.abs(targetScroll-scroll)>0.15f) {
+            scroll=motion?scroll+(targetScroll-scroll)*0.3f:targetScroll;
+            animationUntil=Math.max(animationUntil,now+100_000_000L);
+        } else scroll=targetScroll;
+        if(Math.abs(dTarget-dScroll)>0.15f) {
+            dScroll=motion?dScroll+(dTarget-dScroll)*0.3f:dTarget;
+            animationUntil=Math.max(animationUntil,now+100_000_000L);
+        } else dScroll=dTarget;
+        ui.mx=mx;ui.my=my;
+
+        StringBuilder sig=new StringBuilder(200);
+        sig.append(page).append('|').append(query).append('|').append(width).append('x').append(height).append('@').append(gs)
+            .append('|').append(Math.round(scroll*4)).append('|').append(Math.round(dScroll*4))
+            .append('|').append(ui.topHit()).append('|').append(revision).append('|').append(dialog)
+            .append('|').append(binding).append(autoBinding).append(freelookBinding).append(bindNotice)
+            .append('|').append(searchFocus).append(selectAll).append(textEditing).append(textSelectAll)
+            .append(textEditingKey).append(textDraft).append(textCursor).append('|').append(slayerConfigPage).append('|').append(slayerLocationsExpanded).append('|').append(placeScroll)
+            .append('|').append(UnsClient.STATS.seconds).append('|').append(ui.drag!=null)
+            .append('|').append(SkillTracker.revision).append('|').append(skillPeriod)
+            .append('|').append(chartIndex()).append('|').append(hudResetArmedUntil>System.nanoTime())
+            .append('|').append(forceRedraw).append('|').append(UnsClient.STATS.flag("uiAnimations",true));
+        if(searchFocus || textEditing) sig.append('|').append((now/530_000_000L)&1);
+        long mask=0;
+        for(int i=0;i<MODULE_NAMES.length;i++) if(moduleEnabled(i)) mask|=1L<<i;
+        sig.append('|').append(mask);
+        if(dialog==8) sig.append(CrystalSharing.status());
+        String signature=sig.toString();
+
+        boolean opening=openT<1;
+        boolean animating=motion && (now<animationUntil || opening);
+        if((!signature.equals(lastSignature) || animating || wasAnimating || forceRedraw) && (lastDraw==0 || now-lastDraw>=16_000_000L)) {
+            // One texel per display pixel on every page. Avoid scaling an already
+            // antialiased glyph a second time, especially on the Modules page.
+            int tw=panelWidth*gs,th=panelHeight*gs;
+            if(Math.max(tw,th)>4096) {float k=4096f/Math.max(tw,th);tw=Math.round(tw*k);th=Math.round(th*k);}
+            surface.resize(tw,th);
+            g.begin(surface.pixels(),surface.width(),surface.height(),tw/W);
+            drawDashboard(now);
+            g.end();
+            surface.upload();
+            lastSignature=signature;lastDraw=now;wasAnimating=animating || ui.busy;forceRedraw=false;
+            if(ui.busy) animationUntil=Math.max(animationUntil,now+60_000_000L);
+        }
+        graphics.fill(0,0,width,height,((int)(0x70*open)<<24)|0x070914);
+        surface.draw(graphics,panelX,panelY,panelWidth,panelHeight);
+        if(!opening && dialog<0 && minecraft.player!=null) {
+            for(Face f:faces) {
+                if(f.y<f.top || f.y+f.size>f.bottom) continue;
+                PlayerFaceExtractor.extractRenderState(graphics,minecraft.player.getSkin(),
+                    panelX+Math.round(f.x*scale),panelY+Math.round(f.y*scale),Math.max(1,Math.round(f.size*scale)));
+            }
+            if(profileFace!=null) {
+                Face f=profileFace;
+                int left=panelX+Math.round(f.x*scale),top=panelY+Math.round(f.top*scale);
+                int bottom=panelY+Math.round(f.bottom*scale);
+                if(bottom>top && f.y+f.size>f.top && f.y<f.bottom) {
+                    graphics.enableScissor(left,top,left+Math.max(1,Math.round(f.size*scale)),bottom);
+                    PlayerFaceExtractor.extractRenderState(graphics,minecraft.player.getSkin(),
+                        left,panelY+Math.round(f.y*scale),Math.max(1,Math.round(f.size*scale)));
+                    graphics.disableScissor();
+                }
+            }
+            NotificationHud.renderScreenPreview(graphics);
+        }
+    }
+    private int chartIndex() {
+        if(page!=Page.PROFILE || dialog>=0 || chartRect[2]<=0) return -1;
+        if(mx<chartRect[0] || mx>chartRect[0]+chartRect[2] || my<chartRect[1] || my>chartRect[1]+chartRect[3]) return -1;
+        return Math.max(0,Math.min(29,(int)Math.round((mx-chartRect[0])*29/chartRect[2])));
+    }
+
+    private void drawDashboard(long now) {
+        float elapsed=(now-lastDraw)/1_000_000_000f;
+        float dt=elapsed>0.1f?0.025f:Math.max(0.016f,elapsed);
+        ui.begin(dt,UnsClient.STATS.flag("uiAnimations",true));
+        faces.clear();profileFace=null;
+        g.gradientRound(0,0,W,H,16,Ui.mix(Ui.BG,Ui.PANEL,.32f),Ui.BG);
+        sidebar();
+        header();
+        body(now);
+        g.stroke(0,0,W,H,16,1,Ui.BORDER);
+        if(dialog>=0) drawDialog();
+    }
+
+    // =====================================================================================
+    // Shell: sidebar and header
+    // =====================================================================================
+    private void go(Page p) {
+        page=p;scroll=0;targetScroll=0;maxScroll=0;query="";focusSearch(false);binding=false;bindNotice="";
+        placeScroll=0;
+        UnsClient.STATS.setOption("lastPage",p.ordinal());UnsClient.STATS.save();
+        pageStarted=System.nanoTime();animationUntil=pageStarted+300_000_000L;
+    }
+    private void focusSearch(boolean value) {
+        if(searchFocus!=value) {
+            searchFocus=value;
+            if(!value) selectAll=false;
+            minecraft.onTextInputFocusChange(this,value);
+        }
+    }
+    private void openHudEditor() { minecraft.gui.setScreen(new HudEditorScreen(this)); }
+    private String playerName() { return minecraft.player==null?"Player":minecraft.player.getName().getString(); }
+
+    private void navItem(float y,String id,String icon,String label,boolean active,Runnable action) {
+        float x=16,w=SIDE_W-16;
+        float hv=ui.hover(id,x,y,w,38),selected=ui.anim("nav:"+id,active?1:0,17);
+        if(selected>.005f) {
+            g.gradientH(x,y,w,38,11,Ui.alpha(Ui.ACCENT,.21f*selected),Ui.alpha(Ui.ACCENT,.07f*selected));
+            g.stroke(x,y,w,38,11,1,Ui.alpha(Ui.ACCENT,.28f*selected));
+            g.round(x-8,y+19-9*selected,3,18*selected,1.5f,Ui.alpha(Ui.ACCENT,selected));
+        } else if(hv>.01f) g.round(x,y,w,38,11,Ui.alpha(0xffffff,.05f*hv));
+        float shift=ui.motion?Math.round(3*hv):0;
+        ui.icon(icon,x+13+shift,y+10,18,Ui.mix(Ui.mix(Ui.MUTED,Ui.TEXT,hv),Ui.ACCENT,selected));
+        ui.text(label,x+42+shift,y+(38-15*Ui.LH)/2,15,active?Ui.TEXT:Ui.mix(Ui.MUTED,Ui.TEXT,hv),active);
+        ui.hit(x,y,w,38,action);
+    }
+    private void sidebar() {
+        float sx=8,sy=8,sw=SIDE_W,sh=H-16;
+        ui.card(sx,sy,sw,sh,14,Ui.SIDE,Ui.BORDER);
+        ui.mark(24,24,38);
+        ui.text("Uns",74,22,24,Ui.TEXT,true);
+        ui.caps("Skyblock client",75,50,Ui.DIM);
+        float y=84;
+        g.fill(24,y-6,sw-32,1,Ui.BORDER);
+        boolean compact=H<760;
+        ui.caps("Main",26,y+4,Ui.DIM);y+=24;
+        for(Page p:Page.values()) {
+            if(p==Page.SETTINGS || p==Page.SKILL_XP) continue;
+            navItem(y,"nav"+p,PAGE_ICONS[p.ordinal()],PAGE_TITLES[p.ordinal()],page==p,()->go(p));
+            y+=42;
+            if(p==Page.PROFILE) {
+                navItem(y,"navXp","up","Skill XP",page==Page.SKILL_XP,()->go(Page.SKILL_XP));y+=42;
+            }
+            if(p==Page.MODULES && page==Page.MODULES) y=modulesSubnav(y,compact);
+        }
+        y+=6;
+        ui.caps("Configuration",26,y+2,Ui.DIM);y+=22;
+        navItem(y,"navSettings","gear","Settings",page==Page.SETTINGS,()->go(Page.SETTINGS));y+=42;
+        y+=6;
+        ui.caps("Options",26,y+2,Ui.DIM);y+=22;
+        navItem(y,"navHud","hud","HUD editor",false,this::openHudEditor);
+        // Player chip.
+        float cy=sy+sh-62;
+        if(y+44>cy) return;
+        ui.card(16,cy,sw-16,54,12,Ui.CARD,Ui.BORDER);
+        if(minecraft.player==null) ui.icon("user",33,cy+17,20,Ui.TEXT);
+        else faces.add(new Face(26,cy+10,34,ui.viewTop(),1e9f));
+        ui.clipped(playerName(),72,cy+9,sw-84,14,Ui.TEXT,true);
+        ui.clipped("Today "+duration(UnsClient.STATS.daily(LocalDate.now())),72,cy+29,sw-84,12,Ui.DIM,false);
+    }
+    private float modulesSubnav(float y,boolean compact) {
+        float rowH=compact?26:30;
+        for(int i=0;i<MODULE_GROUPS.length;i++) {
+            float hv=ui.hover("sub"+i,16,y,SIDE_W-24,rowH);
+            boolean on=i==selectedModuleGroup;
+            if(on) g.round(36,y+2,SIDE_W-38,rowH-4,8,Ui.alpha(GROUP_TINT[i],.10f));
+            ui.dot(48,y+rowH/2,on?3.4f:2.6f,on?GROUP_TINT[i]:Ui.alpha(GROUP_TINT[i],.45f));
+            ui.text(GROUP_NAMES[i],62,y+(rowH-13*Ui.LH)/2,13,on?Ui.TEXT:Ui.mix(Ui.MUTED,Ui.TEXT,hv),on);
+            final int group=i;
+            ui.hit(16,y,SIDE_W-24,rowH,()->{
+                if(!query.isEmpty()) {query="";focusSearch(false);}
+                selectedModuleGroup=group;scroll=targetScroll=0;revision++;forceRedraw=true;
+                pageStarted=System.nanoTime();animationUntil=pageStarted+320_000_000L;
+            });
+            y+=rowH;
+        }
+        return y+2;
+    }
+
+    private void header() {
+        float hx=SIDE_W+16,hy=8,hw=W-hx-8,hh=56;
+        ui.card(hx,hy,hw,hh,14,Ui.PANEL,Ui.BORDER);
+        int p=page.ordinal();
+        boolean searchable=page==Page.MODULES || page==Page.SETTINGS;
+        String title=page==Page.MODULES?GROUP_NAMES[selectedModuleGroup]:PAGE_TITLES[p];
+        String subtitle=page==Page.MODULES?GROUP_NAMES[selectedModuleGroup]+" modules and settings":PAGE_SUBTITLES[p];
+        float titleY=hy+(hh-22*Ui.LH)/2;
+        ui.text(title,hx+22,titleY,22,Ui.TEXT,true);
+        float after=hx+22+ui.width(title,22,true)+16;
+        float fw=Math.min(310,hw*.36f),fx=hx+hw-16-fw;
+        float limit=searchable?fx-20:hx+hw-150;
+        if(after+40<limit) {
+            g.fill(after,hy+17,1,22,Ui.BORDER_HI);
+            ui.clipped(subtitle,after+14,hy+(hh-14*Ui.LH)/2,limit-after-20,14,Ui.MUTED,false);
+        }
+        if(searchable) {
+            float fy=hy+11,fh=34;
+            float hv=ui.hover("search",fx,fy,fw,fh);
+            g.round(fx,fy,fw,fh,10,Ui.FIELD);
+            g.stroke(fx,fy,fw,fh,10,searchFocus?1.6f:1,searchFocus?Ui.ACCENT:Ui.mix(Ui.BORDER,Ui.BORDER_HI,hv));
+            ui.icon("search",fx+12,fy+9,16,searchFocus?Ui.ACCENT:Ui.DIM);
+            String hint=page==Page.MODULES?"Search modules...":"Search settings...";
+            float tx=fx+38,tmax=fw-38-(query.isEmpty()?14:38);
+            float ty=fy+(fh-13.5f*Ui.LH)/2;
+            if(query.isEmpty()) ui.clipped(hint,tx,ty,tmax,13.5f,Ui.DIM,false);
+            else {
+                String shown=ui.fit(query,13.5f,false,tmax);
+                if(selectAll && searchFocus) g.round(tx-2,ty-1,ui.width(shown,13.5f,false)+4,fh-14,4,Ui.alpha(Ui.ACCENT,.3f));
+                ui.text(shown,tx,ty,13.5f,Ui.TEXT,false);
+            }
+            if(searchFocus && ((System.nanoTime()/530_000_000L)&1)==0) {
+                float cx=tx+(query.isEmpty()?0:ui.width(ui.fit(query,13.5f,false,tmax),13.5f,false))+1;
+                g.fill(cx,fy+9,1.4f,fh-18,Ui.ACCENT);
+            }
+            ui.hit(fx,fy,fw,fh,()->{searchClicked=true;focusSearch(true);});
+            if(!query.isEmpty()) {
+                float chv=ui.hover("clear",fx+fw-30,fy+6,22,22);
+                g.round(fx+fw-30,fy+6,22,22,11,Ui.alpha(0xffffff,.08f*chv));
+                ui.icon("close",fx+fw-26,fy+10,14,Ui.mix(Ui.DIM,Ui.TEXT,chv));
+                ui.hit(fx+fw-30,fy+6,22,22,()->{query="";targetScroll=0;scroll=0;searchClicked=true;focusSearch(true);});
+            }
+        } else if(page==Page.WEBHOOKS) {
+            float w=ui.capsWidth("Coming soon")+18;
+            ui.chip(hx+hw-16-w,hy+17,"Coming soon",Ui.WARN);
+        } else {
+            float w=ui.capsWidth("Local profile")+18;
+            ui.chip(hx+hw-16-w,hy+17,"Local profile",Ui.ACCENT2);
+        }
+    }
+
+    // =====================================================================================
+    // Body (scrolling content)
+    // =====================================================================================
+    private void body(long now) {
+        float bx=SIDE_W+16,by=72,bw=W-bx-8,bh=H-by-8,pad=20;
+        ui.card(bx,by,bw,bh,14,Ui.PANEL,Ui.BORDER);
+        float progress=ui.motion?Math.clamp((now-pageStarted)/230_000_000f,0f,1f):1;
+        float slide=Math.round(14*(float)Math.pow(1-progress,3));
+        if(progress<1) ui.busy=true;
+        ui.viewport(bx+1,by+1,bw-2,bh-2);
+        float ox=bx+pad,oy=by+pad-scroll+slide;
+        ui.origin(ox,oy);
+        float cw=bw-pad*2-6;
+        float bottom=switch(page) {
+            case PROFILE -> profile(cw);
+            case MODULES -> modules(cw,now);
+            case WEBHOOKS -> webhooks(cw);
+            case SETTINGS -> settings(cw);
+            case SKILL_XP -> skillPage(cw);
+        };
+        ui.endOrigin(ox,oy);
+        ui.endViewport();
+        maxScroll=Math.max(0,bottom+pad*2-bh);
+        scroll=Math.min(scroll,maxScroll);targetScroll=Math.min(targetScroll,maxScroll);
+        ui.scrollbar(bx+bw-9,by+10,bh-20,scroll,maxScroll);
+    }
+
+    // =====================================================================================
+    // Profile
+    // =====================================================================================
+    private float skillPage(float w) {
+        String[] periods={"This session","Today","Last 7 days","Last 30 days","All time"};
+        float y=0;
+        ui.card(0,y,w,118,16,Ui.CARD,Ui.BORDER);
+        ui.caps("Total tracked XP",20,y+16,Ui.ACCENT);
+        ui.clipped(SkillTracker.format(SkillTracker.total(skillPeriod)),20,y+38,w-40,28,Ui.TEXT,true);
+        ui.text("Gains seen in your action bar on this client",20,y+76,13,Ui.MUTED,false);
+        ui.text("Numbers may be inaccurate and may not reflect your actual XP gains.",20,y+94,12,Ui.DIM,false);
+        y+=132;
+        float gap=8, bw=(w-gap*4)/5;
+        for(int i=0;i<periods.length;i++) {
+            int choice=i;
+            ui.button("xpPeriod"+i,i*(bw+gap),y,bw,36,periods[i],
+                i==skillPeriod?Ui.Kind.PRIMARY:Ui.Kind.SECONDARY,false,()->{
+                    skillPeriod=choice;scroll=targetScroll=0;revision++;
+                });
+        }
+        y+=54;
+        ui.text("Skill breakdown",0,y,19,Ui.TEXT,true);y+=34;
+        double peak=1;
+        for(String skill:SkillTracker.SKILLS) peak=Math.max(peak,SkillTracker.xp(skill,skillPeriod));
+        int cols=w>=760?2:1;
+        float cw=(w-(cols-1)*12)/cols;
+        for(int i=0;i<SkillTracker.SKILLS.size();i++) {
+            String skill=SkillTracker.SKILLS.get(i);
+            float x=(i%cols)*(cw+12), yy=y+(i/cols)*76;
+            double value=SkillTracker.xp(skill,skillPeriod);
+            ui.card(x,yy,cw,64,12,Ui.CARD,Ui.BORDER);
+            ui.text(skill,x+14,yy+10,15,Ui.TEXT,true);
+            ui.right(SkillTracker.format(value)+" XP",x+cw-14,yy+11,13,Ui.MUTED,false);
+            g.round(x+14,yy+42,cw-28,5,2.5f,Ui.BORDER);
+            if(value>0) g.gradientH(x+14,yy+42,Math.max(3,(cw-28)*(float)(value/peak)),5,2.5f,Ui.ACCENT,Ui.ACCENT2);
+        }
+        return y+((SkillTracker.SKILLS.size()+cols-1)/cols)*76;
+    }
+    private float profile(float w) {
+        float y=0;
+        // Hero.
+        float heroH=148;
+        g.gradientH(0,y,w,heroH,16,Ui.mix(Ui.CARD,Ui.ACCENT,.24f),Ui.mix(Ui.CARD,Ui.ACCENT2,.15f));
+        g.clip(0,y,w,heroH);
+        for(int i=0;i<4;i++) g.arc(w-96,y+heroH/2,50+i*34,49+i*34,0,360,Ui.alpha(0xffffff,.05f-i*.009f));
+        g.unclip();
+        g.stroke(0,y,w,heroH,16,1,Ui.alpha(Ui.ACCENT,.38f));
+        if(minecraft.player==null) ui.icon("user",52,y+52,44,Ui.MUTED);
+        else profileFace=new Face(ui.offX+34,ui.offY+y+34,80,ui.viewTop(),ui.viewBottom());
+        boolean actions=w>=760;
+        float textX=146,textW=w-textX-(actions?210:24);
+        ui.clipped("Welcome back, "+playerName()+"!",textX,y+30,textW,26,Ui.TEXT,true);
+        ui.clipped("You've played "+duration(UnsClient.STATS.daily(LocalDate.now()))+" today.",textX,y+68,textW,15,Ui.MUTED,false);
+        float cx=textX;
+        cx+=ui.chip(cx,y+100,"Local",Ui.ACCENT)+8;
+        g.round(cx,y+100,ui.width("Minecraft 26.3",12,false)+22,22,11,Ui.alpha(0xffffff,.05f));
+        ui.text("Minecraft 26.3",cx+11,y+100+(22-12*Ui.LH)/2,12,Ui.MUTED,false);
+        if(actions) {
+            ui.button("heroModules",w-190,y+34,166,38,"Browse modules",Ui.Kind.PRIMARY,false,()->go(Page.MODULES));
+            ui.button("heroHud",w-190,y+78,166,38,"HUD editor",Ui.Kind.SECONDARY,false,this::openHudEditor);
+        }
+        y+=heroH+14;
+
+        // Stat tiles.
+        String[] names={"Playtime","Client starts","Profit","EXP gained"};
+        String[] values={duration(UnsClient.STATS.seconds),Long.toString(UnsClient.STATS.starts),"Soon!",SkillTracker.format(SkillTracker.total(4))};
+        String[] icons={"clock","power","cube","up"};
+        int[] colors={Ui.ACCENT2,Ui.ACCENT,0xffdf8067,0xff81a8d2};
+        int cols=w>=720?4:2;
+        float tw=(w-12*(cols-1))/cols;
+        for(int i=0;i<4;i++) {
+            float x=(i%cols)*(tw+12),yy=y+(i/cols)*92;
+            float hv=ui.hover("stat"+i,x,yy,tw,80);
+            ui.card(x,yy,tw,80,14,Ui.mix(Ui.CARD,Ui.CARD_HI,hv*.6f),Ui.mix(Ui.BORDER,Ui.BORDER_HI,hv));
+            ui.iconTile(x+16,yy+18,44,icons[i],colors[i],true);
+            ui.text(names[i],x+72,yy+15,12.5f,Ui.MUTED,false);
+            boolean soon=values[i].equals("Soon!");
+            ui.clipped(values[i],x+72,yy+37,tw-84,soon?19:24,soon?Ui.DIM:Ui.TEXT,true);
+            if(i==3) ui.hit(x,yy,tw,80,()->go(Page.SKILL_XP));
+        }
+        int tileRows=(4+cols-1)/cols;
+        ui.wrap("EXP gained numbers may be inaccurate and may not reflect your actual XP gains.",
+            0,y+tileRows*92,w,12,Ui.DIM,14,2);
+        y+=tileRows*92+34;
+
+        // Activity.
+        float cardH=270;
+        ui.card(0,y,w,cardH,16,Ui.CARD,Ui.BORDER);
+        ui.caps("Activity",22,y+20,Ui.ACCENT);
+        ui.text("Daily playtime over the last 30 days",22,y+40,14,Ui.MUTED,false);
+        long[] vals=new long[30];long peak=60,total=0,week=0;
+        LocalDate today=LocalDate.now();
+        for(int i=0;i<30;i++) {
+            vals[i]=UnsClient.STATS.daily(today.minusDays(29-i));peak=Math.max(peak,vals[i]);total+=vals[i];
+            if(i>=23) week+=vals[i];
+        }
+        float chipX=w-22;
+        String c1="30 days: "+duration(total),c2="7 days: "+duration(week);
+        if(w>=700) {
+            float w1=ui.width(c1,12,true)+22,w2=ui.width(c2,12,true)+22;
+            chipPill(chipX-w1,y+20,c1,Ui.ACCENT2);
+            chipPill(chipX-w1-8-w2,y+20,c2,Ui.ACCENT);
+        }
+        float cx0=64,cw=w-cx0-28,cy0=y+86,ch=128;
+        for(int i=0;i<3;i++) {
+            float yy=cy0+i*ch/2;
+            g.fill(cx0,yy,cw,1,Ui.alpha(0xffffff,i==2?.10f:.05f));
+        }
+        ui.right(shortDuration(peak),cx0-10,cy0-8,11,Ui.DIM,false);
+        ui.right(shortDuration(peak/2),cx0-10,cy0+ch/2-8,11,Ui.DIM,false);
+        ui.right("0",cx0-10,cy0+ch-8,11,Ui.DIM,false);
+        float[] xs=new float[30],ys=new float[30];
+        for(int i=0;i<30;i++) {
+            xs[i]=cx0+cw*i/29f;
+            ys[i]=cy0+ch-(float)(ch*vals[i]/(double)peak);
+        }
+        g.areaChart(xs,ys,cy0+ch,Ui.ACCENT,2.2f);
+        DateTimeFormatter df=DateTimeFormatter.ofPattern("MMM d",Locale.ENGLISH);
+        ui.text(today.minusDays(29).format(df),cx0,cy0+ch+12,11,Ui.DIM,false);
+        ui.center(today.minusDays(15).format(df),cx0+cw/2,cy0+ch+12,11,Ui.DIM,false);
+        ui.right(today.format(df),cx0+cw,cy0+ch+12,11,Ui.DIM,false);
+        chartRect=new float[]{cx0+ui.offX,cy0-14+ui.offY,cw,ch+28};
+        int hi=chartIndex();
+        if(hi>=0 && !ui.blocked) {
+            g.fill(xs[hi],cy0-6,1,ch+6,Ui.alpha(Ui.ACCENT,.4f));
+            ui.dot(xs[hi],ys[hi],6,Ui.alpha(Ui.ACCENT,.3f));
+            ui.dot(xs[hi],ys[hi],3.6f,0xfff4f2ff);
+            String tip=today.minusDays(29-hi).format(DateTimeFormatter.ofPattern("EEE, MMM d",Locale.ENGLISH))+"  -  "+duration(vals[hi]);
+            float tipW=ui.width(tip,12,true)+20;
+            ui.tooltip(tip,Math.max(cx0,Math.min(xs[hi]-tipW/2,cx0+cw-tipW)),Math.max(y+8,ys[hi]-40));
+        }
+        y+=cardH+14;
+
+        // Places and changelog.
+        float placeW=w>=900?Math.max(460,w*.5f):w,logW=w>=900?w-placeW-14:w;
+        float rowH=300;
+        places(0,y,placeW,rowH);
+        float lx=w>=900?placeW+14:0,ly=w>=900?y:y+rowH+14;
+        changelog(lx,ly,logW,rowH);
+        return (w>=900?y+rowH:ly+rowH)+4;
+    }
+    private void chipPill(float x,float y,String s,int color) {
+        float w=ui.width(s,12,true)+22;
+        g.round(x,y,w,24,12,Ui.mix(Ui.CARD,color,.14f));
+        g.stroke(x,y,w,24,12,1,Ui.alpha(color,.32f));
+        ui.text(s,x+11,y+(24-12*Ui.LH)/2,12,Ui.mix(color,Ui.TEXT,.35f),true);
+    }
+    private void places(float x,float y,float w,float h) {
+        ui.card(x,y,w,h,16,Ui.CARD,Ui.BORDER);
+        ui.caps("Time by place",x+22,y+20,Ui.ACCENT);
+        ui.text("Your all-time location mix",x+22,y+40,14,Ui.MUTED,false);
+        int sort=UnsClient.STATS.option("placeSort",0,3);
+        String[] sorts={"Most","Least","A-Z"};
+        float sw=ui.segmentedWidth(sorts,28,44);
+        ui.segmented("placeSort",x+w-22-sw,y+16,28,sorts,sort,44,i->{
+            placeScroll=0;UnsClient.STATS.setOption("placeSort",i);UnsClient.STATS.save();revision++;
+        });
+        var ranked=new ArrayList<>(UnsClient.STATS.locations().entrySet());
+        ranked.sort(Map.Entry.<String,Long>comparingByValue().reversed().thenComparing(Map.Entry::getKey));
+        long total=ranked.stream().mapToLong(Map.Entry::getValue).sum();
+        int count=ranked.size(),segments=Math.min(count,6);
+        Map<String,Integer> colors=new HashMap<>();
+        long[] values=new long[Math.max(1,segments)];
+        for(int i=0;i<count;i++) {
+            int ci=count>6?Math.min(i,5):i;
+            colors.put(ranked.get(i).getKey(),PLACE_COLORS[ci]);
+            values[ci]+=ranked.get(i).getValue();
+        }
+        float cx=x+26+74,cy=y+h/2+22;
+        g.arc(cx,cy,74,54,0,360,Ui.alpha(0xffffff,.06f));
+        double start=0;
+        for(int i=0;i<segments;i++) {
+            double end=total==0?start:start+values[i]/(double)total;
+            float gap=segments>1?1.6f:0;
+            float ext=(float)((end-start)*360)-gap;
+            if(ext>0) g.arc(cx,cy,74,54,(float)(start*360)+gap/2,ext,PLACE_COLORS[i]);
+            start=end;
+        }
+        String d=duration(total);
+        ui.center("TOTAL",cx,cy-22,10,Ui.DIM,true);
+        ui.center(d,cx,cy-6,17,Ui.TEXT,true);
+        Comparator<Map.Entry<String,Long>> order=switch(sort) {
+            case 1 -> Map.Entry.comparingByValue();
+            case 2 -> Map.Entry.comparingByKey(String.CASE_INSENSITIVE_ORDER);
+            default -> Map.Entry.<String,Long>comparingByValue().reversed();
+        };
+        ranked.sort(order.thenComparing(Map.Entry::getKey));
+        float lx=x+26+148+30,right=x+w-34,ly=y+78;
+        int visible=6;
+        placeScroll=Math.max(0,Math.min(placeScroll,Math.max(0,count-visible)));
+        placeRect=new float[]{lx-8+ui.offX,ly-6+ui.offY,right-lx+16,visible*32+8};
+        if(count==0) {
+            ui.text("No locations yet",lx,ly+10,14,Ui.MUTED,false);
+            ui.text("Play on Hypixel SkyBlock to fill this in.",lx,ly+32,12,Ui.DIM,false);
+        }
+        for(int i=0;i<Math.min(visible,count);i++) {
+            var entry=ranked.get(i+placeScroll);
+            float yy=ly+i*32;
+            float hv=ui.hover("place"+i,lx-8,yy,right-lx+16,30);
+            if(hv>.01f) g.round(lx-8,yy,right-lx+16,30,8,Ui.alpha(0xffffff,.05f*hv));
+            ui.dot(lx+3,yy+15,4,colors.get(entry.getKey()));
+            String time=duration(entry.getValue());
+            float tx=right-ui.width(time,12.5f,true);
+            ui.clipped(entry.getKey(),lx+16,yy+(30-13*Ui.LH)/2,Math.max(12,tx-lx-26),13,Ui.MUTED,false);
+            ui.text(time,tx,yy+(30-12.5f*Ui.LH)/2,12.5f,Ui.TEXT,true);
+        }
+        if(count>visible) {
+            float track=visible*32-2,thumb=Math.max(18,track*visible/count);
+            g.round(x+w-20,ly,3,track,1.5f,Ui.alpha(0xffffff,.06f));
+            g.round(x+w-20,ly+(track-thumb)*placeScroll/(count-visible),3,thumb,1.5f,Ui.alpha(Ui.ACCENT,.6f));
+        }
+    }
+    private void changelog(float x,float y,float w,float h) {
+        ui.card(x,y,w,h,16,Ui.CARD,Ui.BORDER);
+        ui.caps("Changelogs",x+22,y+20,Ui.ACCENT);
+        ui.text("Latest client releases",x+22,y+40,14,Ui.MUTED,false);
+        float cx=x+w/2,cy=y+h/2+14;
+        ui.iconTile(cx-30,cy-62,60,"layers",Ui.ACCENT,true);
+        float cw=ui.capsWidth("Coming soon")+18;
+        ui.chip(cx-cw/2,cy+12,"Coming soon",Ui.ACCENT);
+        ui.center("Release notes will appear here.",cx,cy+46,14,Ui.MUTED,false);
+    }
+
+    // =====================================================================================
+    // Modules
+    // =====================================================================================
+    private static final String[] MODULE_NAMES={
+        "Playtime tracker","Location tracker","Commissions Markers","Emissary Markers","Fetchur Solver",
+        "Puzzler Solver","Commission HUD","Powder HUD","Crystal Hollows Minimap","Auto Clicker",
+        "Experimentation Solver","Block Breaking Particles","Ghost Highlighter","Health & Mana Bars",
+        "Item Rarity","Hide Player in Third Person","Ability Ready","Entity Glow","Freelook","Hide Player Fire","Slayer Assist","Rare Drop Alerts",
+        "Ability Cooldown HUD","Event Alerts","Forge Reminder","Fire Sale Alerts","Discord IRC","Fuel Notifications","Zealot Glow","Hide XP Balls","Item Lock","Sack Notifications","Completed Commission","Sack Value","Party Assist","Copy Message","Metal Detector Solver","Item Search","Commission Highlight","Fishing Timer","Storage Preview","Treasure Chest Solver"
+    };
+    private static final String[] MODULE_DESCRIPTIONS={
+        "Tracks time spent in a world and shows daily activity.",
+        "Tracks time in recognized Hypixel SkyBlock locations.",
+        "Shows landmarks for active mining commissions.",
+        "Marks Dwarven Mines emissary locations.",
+        "Displays Fetchur's answer in chat or as a drop card.",
+        "Marks Puzzler's block and can show its coordinates in a drop card.",
+        "Shows current commissions in a styled panel.",
+        "Shows powder balances from the player list.",
+        "Maps nearby terrain in the Crystal Hollows.",
+        "Repeats left click while the bound key is held.",
+        "Highlights Chronomatron, Ultrasequencer and Superpairs solutions.",
+        "Shows block destruction particles in SkyBlock when enabled.",
+        "Coming soon.",
+        "Displays health and mana bars above the hotbar.",
+        "Colors items in inventory, Ender Chest and backpacks.",
+        "Hides your character in third-person view.",
+        "Announces when a mining ability becomes available, optionally using a drop card.",
+        "Outlines entities matching your configured names.",
+        "Orbit the camera independently of your character.",
+        "Hides burning player flames and the first-person fire overlay.",
+        "Displays Slayer progress, boss highlights and encounter alerts.",
+        "Shows rare drops, rewards, pets and crops with configurable filters.",
+        "Shows items that are cooling down and their remaining time.",
+        "Shows a card before scheduled SkyBlock events begin.",
+        "Repeats configurable ready-slot reminders with clickable warp and Fred actions.",
+        "Shows a card when new Fire Sale items become available.",
+        "Discord IRC is coming soon.",
+        "Shows a movable notification card at configured drill fuel levels.",
+        "Coming soon.",
+        "Hides experience orbs from view without changing XP pickup.",
+        "Press the configured key to protect or unprotect the held item from accidental drops.",
+        "Sends chat notices when selected items are added to your sacks.",
+        "Shows a customizable title when a commission completes.",
+        "Shows item counts and NPC or Bazaar values in sack menus.",
+        "Run a saved command one second after a party member sends a matching message.",
+        "Hold Ctrl and left-click any line in chat to copy the whole message.",
+        "Locate Mines of Divan treasure using the metal detector.",
+        "Search your inventory and synced storage for items.",
+        "Highlights completed commissions in the emissary menu.",
+        "Shows how long your fishing bobber has been in the water.",
+        "Preview synced backpacks and Ender Chest pages in the Storage menu.",
+        "Marks the lock-picking spot on Crystal Hollows treasure chests."
+    };
+    private static final String[] MODULE_ICONS={"clock","pin","flag","user","search","cube","hud","bolt","map","cursor",
+        "wand","sparkle","eye","bar","star","user","bell","target","eye","flame","sword","gem","clock","calendar","anvil","gem","bell","bolt","eye","eye","lock","bell","check","gem","user","layers","search","search","check","clock","cube","lock"};
+    private static final int[][] MODULE_GROUPS={{0,1,33,34,35,37,39,40},{2,3,6,7,8},{20,28},{9,15,18,26,30},{4,5,10,36,41},{11,12,13,14,17,19,29,38},{16,21,22,23,24,25,27,31,32}};
+    private static final String[] GROUP_NAMES={"General","Mining","Combat","Utility","Solvers","Visuals","Notifications"};
+    private static final int[] GROUP_TINT={0xffa997ff,0xff53cbb7,0xffdf8067,0xfff4b663,0xffd18be4,0xff81a8d2,0xffa8bf79};
+
+    private boolean hasConfig(int i) {
+        return i==2 || i==3 || i==4 || i==5 || i==6 || i==7 || i==8 || i==9 || i==10 || i==13 || i==14 || i==15 || i==16 || i==17 || i==18 || i==20 || i==21 || i==22 || i==23 || i==24 || i==25 || i==27 || i==30 || i==31 || i==32 || i==33 || i==34 || i==37 || i==41;
+    }
+    private float modules(float w,long now) {
+        float gap=12,minCard=252;
+        int cols=Math.max(1,(int)((w+gap)/(minCard+gap)));
+        float cardW=(w-gap*(cols-1))/cols,cardH=138;
+        List<Integer> visible=new ArrayList<>();
+        for(int index:MODULE_GROUPS[selectedModuleGroup])
+            if(matches(MODULE_NAMES[index]+" "+MODULE_DESCRIPTIONS[index]+" "+GROUP_NAMES[selectedModuleGroup]))
+                visible.add(index);
+        float y=0;
+        if(visible.isEmpty()) {
+            float cy=40;
+            ui.iconTile(w/2-30,cy,60,"search",Ui.ACCENT,true);
+            ui.center("No modules match \""+ui.fit(query,16,true,w-120)+"\"",w/2,cy+78,16,Ui.TEXT,true);
+            ui.center("Try a different name or clear the search.",w/2,cy+104,13,Ui.MUTED,false);
+            ui.button("clearSearch",w/2-60,cy+136,120,36,"Clear search",Ui.Kind.SECONDARY,false,()->{query="";scroll=0;targetScroll=0;});
+            return cy+190;
+        }
+        int enabled=0;
+        for(int index:visible) if(moduleEnabled(index)) enabled++;
+        ui.caps("AVAILABLE MODULES",0,5,Ui.ACCENT);
+        String count=enabled+" of "+visible.size()+" enabled";
+        ui.chip(w-ui.capsWidth(count)-18,0,count,GROUP_TINT[selectedModuleGroup]);
+        y=36;
+        int rows=(visible.size()+cols-1)/cols;
+        for(int n=0;n<visible.size();n++) {
+            float t=ui.motion?Math.clamp((now-pageStarted-Math.min(6,n)*18_000_000L)/190_000_000f,0f,1f):1;
+            float lift=Math.round(10*(1-t)*(1-t));
+            moduleCard(visible.get(n),(n%cols)*(cardW+gap),y+(n/cols)*(cardH+gap)+lift,cardW,cardH,GROUP_TINT[selectedModuleGroup]);
+        }
+        y+=rows*(cardH+gap);
+        return y;
+    }
+    private void moduleCard(int index,float x,float y,float w,float h,int tint) {
+        boolean on=moduleEnabled(index);
+        float hv=ui.hover("mod"+index,x,y,w,h);
+        if(ui.motion) y-=Math.round(hv*2);
+        float enabled=ui.anim("on"+index,on?1:0,12);
+        g.round(x,y,w,h,14,Ui.mix(Ui.mix(Ui.CARD,tint,.04f*enabled),Ui.CARD_HI,hv));
+        g.stroke(x,y,w,h,14,1,Ui.mix(Ui.mix(Ui.BORDER,tint,.42f*enabled),Ui.BORDER_HI,hv*.7f));
+        if(enabled>.01f) g.round(x+18,y,Math.round(30*enabled),2.4f,1.2f,tint);
+        ui.iconTile(x+14,y+16,36,MODULE_ICONS[index],tint,on);
+        boolean cfg=hasConfig(index);
+        ui.clipped(MODULE_NAMES[index],x+60,y+16+(36-15*Ui.LH)/2,w-60-14-(cfg?32:0),15,Ui.TEXT,true);
+        ui.wrap(MODULE_DESCRIPTIONS[index],x+16,y+60,w-32,12.5f,Ui.MUTED,16.5f,2);
+        float fy=y+h-14-22;
+        if(index==12 || index==26 || index==29) {
+            ui.text("Coming soon",x+16,fy+(22-12*Ui.LH)/2,12,Ui.DIM,true);
+        } else {
+            ui.dot(x+20,fy+11,3.2f,on?Ui.OK:Ui.DIM);
+            ui.text(on?"Enabled":"Disabled",x+30,fy+(22-12*Ui.LH)/2,12,on?Ui.mix(Ui.MUTED,Ui.OK,.5f):Ui.DIM,true);
+            ui.switchVisual("mod"+index,x+w-16-40,fy,on);
+        }
+        if(index!=12 && index!=26 && index!=29) ui.hit(x,y,w,h,()->toggleModule(index));
+        if(cfg) {
+            float gx=x+w-14-26,gy=y+17;
+            float gh=ui.hover("gear"+index,gx,gy,26,34);
+            g.round(gx,gy,26,34,8,Ui.alpha(0xffffff,.07f*gh));
+            ui.icon("gear",gx+4,gy+9,18,Ui.mix(Ui.DIM,Ui.TEXT,gh));
+            ui.hit(gx-2,gy,30,34,()->openDialog(index));
+        }
+    }
+    private void toggleModule(int index) {
+        switch(index) {
+            case 0 -> UnsClient.STATS.trackPlaytime=!UnsClient.STATS.trackPlaytime;
+            case 1 -> UnsClient.STATS.trackLocations=!UnsClient.STATS.trackLocations;
+            case 2 -> UnsClient.STATS.commissionMarkers=!UnsClient.STATS.commissionMarkers;
+            case 9 -> UnsClient.STATS.toggleAutoClick();
+            case 10,11,13,14 -> {
+                String key=switch(index) {
+                    case 10 -> "experiments";
+                    case 11 -> "particles";
+                    case 13 -> "bars";
+                    default -> "rarity";
+                };
+                UnsClient.STATS.setFlag(key,!moduleEnabled(index));
+            }
+            case 15,16 -> UnsClient.STATS.setFlag(index==15?"hideThirdPerson":"abilityReady",!moduleEnabled(index));
+            case 17 -> UnsClient.STATS.setFlag("entityGlow",!moduleEnabled(index));
+            case 18 -> Freelook.toggle();
+            case 19 -> UnsClient.STATS.setFlag("hidePlayerFire",!moduleEnabled(index));
+            case 20 -> UnsClient.STATS.setFlag("slayer",!moduleEnabled(index));
+            case 21 -> UnsClient.STATS.setFlag("dropAlerts",!moduleEnabled(index));
+            case 22 -> UnsClient.STATS.setFlag("abilityCooldownHud",!moduleEnabled(index));
+            case 23 -> UnsClient.STATS.setFlag("eventAlerts",!moduleEnabled(index));
+            case 24 -> UnsClient.STATS.setFlag("forgeAlerts",!moduleEnabled(index));
+            case 25 -> UnsClient.STATS.setFlag("fireSaleAlerts",!moduleEnabled(index));
+            case 12,26 -> { }
+            case 27 -> UnsClient.STATS.setFlag("fuelNotifications",!moduleEnabled(index));
+            case 31 -> UnsClient.STATS.setFlag("sackNotifications",!moduleEnabled(index));
+            case 32 -> UnsClient.STATS.setFlag("completedCommission",!moduleEnabled(index));
+            case 33 -> UnsClient.STATS.setFlag("sackValue",!moduleEnabled(index));
+            case 34 -> {
+                UnsClient.STATS.setFlag("partyAssist",!moduleEnabled(index));
+                PartyAssist.cancel();
+            }
+            case 35 -> UnsClient.STATS.setFlag("copyMessage",!moduleEnabled(index));
+            case 36 -> UnsClient.STATS.setFlag("metalDetectorSolver",!moduleEnabled(index));
+            case 37 -> UnsClient.STATS.setFlag("itemSearch",!moduleEnabled(index));
+            case 38 -> UnsClient.STATS.setFlag("commissionHighlight",!moduleEnabled(index));
+            case 39 -> UnsClient.STATS.setFlag("fishingTimer",!moduleEnabled(index));
+            case 40 -> UnsClient.STATS.setFlag("storagePreview",!moduleEnabled(index));
+            case 41 -> UnsClient.STATS.setFlag("treasureChestSolver",!moduleEnabled(index));
+            case 29 -> UnsClient.STATS.setFlag("hideXpBalls",!moduleEnabled(index));
+            case 30 -> UnsClient.STATS.setFlag("itemLock",!moduleEnabled(index));
+            default -> UnsClient.STATS.toggleExtra(index-3);
+        }
+        revision++;
+        animationUntil=System.nanoTime()+250_000_000L;
+        UnsClient.STATS.save();
+    }
+
+    // =====================================================================================
+    // Webhooks
+    // =====================================================================================
+    private float webhooks(float w) {
+        float h=300;
+        ui.card(0,0,w,h,16,Ui.CARD,Ui.BORDER);
+        float cx=w/2;
+        for(int i=0;i<3;i++) g.arc(cx,96,44+i*26,43+i*26,0,360,Ui.alpha(Ui.ACCENT,.10f-i*.025f));
+        ui.iconTile(cx-32,64,64,"globe",Ui.ACCENT,true);
+        ui.center("Webhooks are coming soon",cx,168,20,Ui.TEXT,true);
+        ui.center("Send Uns events to your own Discord channel.",cx,200,14,Ui.MUTED,false);
+        float cw=ui.capsWidth("Not available yet")+18;
+        ui.chip(cx-cw/2,236,"Not available yet",Ui.WARN);
+        return h+4;
+    }
+
+    private boolean matches(String s) { return query.isBlank() || s.toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT).strip()); }
+    private static String duration(long seconds) {
+        long hours=seconds/3600,minutes=(seconds%3600)/60;
+        if(hours>0) return hours+"h "+minutes+"m";
+        if(minutes>0) return minutes+"m";
+        return seconds+"s";
+    }
+    private static String shortDuration(long seconds) {
+        return seconds>=3600?String.format(Locale.ROOT,"%.1fh",seconds/3600.0):seconds>=60?(seconds/60)+"m":seconds+"s";
+    }
+    // =====================================================================================
+    // Settings
+    // =====================================================================================
+    private record Section(String title,String icon,int color,List<Row> rows) {}
+    private String idPrefix="s:";
+
+    private float settings(float w) {
+        idPrefix="s:";boxed=false;
+        List<Section> all=List.of(
+            new Section("Interface","palette",Ui.ACCENT,interfaceRows()),
+            new Section("HUD","hud",Ui.ACCENT2,hudRows()),
+            new Section("Waypoints","pin",Ui.OK,waypointRows()),
+            new Section("About","info",Ui.MUTED,aboutRows()));
+        List<Section> shown=new ArrayList<>();
+        for(Section s:all) {
+            List<Row> rows=new ArrayList<>();
+            boolean titleMatch=matches(s.title);
+            for(Row r:s.rows) if(titleMatch || matches(r.keys)) rows.add(r);
+            if(!rows.isEmpty()) shown.add(new Section(s.title,s.icon,s.color,rows));
+        }
+        if(shown.isEmpty()) {
+            ui.iconTile(w/2-30,40,60,"search",Ui.ACCENT,true);
+            ui.center("No settings match \""+ui.fit(query,16,true,w-120)+"\"",w/2,118,16,Ui.TEXT,true);
+            ui.button("clearSearch2",w/2-60,152,120,36,"Clear search",Ui.Kind.SECONDARY,false,()->{query="";scroll=0;targetScroll=0;});
+            return 210;
+        }
+        boolean two=w>=900;
+        float colW=two?(w-14)/2:w;
+        float[] colY={0,0};
+        for(Section s:shown) {
+            int c=two&&colY[1]<colY[0]?1:0;
+            float h=60;
+            for(Row r:s.rows) h+=r.h;
+            h+=10;
+            drawSection(c*(colW+14),colY[c],colW,h,s);
+            colY[c]+=h+14;
+        }
+        return Math.max(colY[0],colY[1]);
+    }
+    private void drawSection(float x,float y,float w,float h,Section s) {
+        ui.card(x,y,w,h,16,Ui.CARD,Ui.BORDER);
+        ui.iconTile(x+18,y+16,30,s.icon,s.color,true);
+        ui.text(s.title,x+60,y+16+(30-17*Ui.LH)/2,17,Ui.TEXT,true);
+        float ry=y+58;
+        for(int i=0;i<s.rows.size();i++) {
+            Row r=s.rows.get(i);
+            if(i>0) g.fill(x+24,ry,w-48,1,Ui.alpha(0xffffff,.05f));
+            r.draw.draw(x+8,ry,w-16,r.h);
+            ry+=r.h;
+        }
+    }
+    private List<Row> interfaceRows() {
+        List<Row> rows=new ArrayList<>();
+        String key=binding?"Press a key":UnsClient.openKey.isUnbound()?"Not bound":UnsClient.openKey.getTranslatedKeyMessage().getString();
+        rows.add(keyRow("GUI keybind",bindNotice.isEmpty()?"Opens the dashboard in game.":bindNotice,key,binding,
+            ()->{binding=true;bindNotice="";focusSearch(false);},
+            !UnsClient.openKey.isUnbound()?()->{
+                UnsClient.openKey.setKey(InputConstants.UNKNOWN);
+                KeyMapping.resetMapping();minecraft.options.save();binding=false;bindNotice="Keybind cleared.";revision++;
+            }:null));
+        int theme=UnsClient.STATS.option("uiTheme",Ui.DEFAULT_THEME,Ui.THEMES.length);
+        rows.add(new Row(64,"accent theme color",(x,y,w,h)->{
+            chrome("theme",x,y,w,h,false);
+            ui.text("Accent theme",x+18,y+12,15,Ui.TEXT,true);
+            ui.text(Ui.THEME_NAMES[theme],x+18,y+36,12.5f,Ui.MUTED,false);
+            float sx=x+w-18-Ui.THEMES.length*38+10;
+            for(int i=0;i<Ui.THEMES.length;i++) {
+                float px=sx+i*38,py=y+(h-28)/2;
+                float hv=ui.hover("theme"+i,px,py,28,28);
+                g.gradientRound(px,py,28,28,14,Ui.THEMES[i][0],Ui.THEMES[i][1]);
+                if(i==theme) g.stroke(px-4,py-4,36,36,18,2,Ui.TEXT);
+                else if(hv>.01f) g.stroke(px-3,py-3,34,34,17,1.5f,Ui.alpha(0xffffff,.5f*hv));
+                final int choice=i;
+                ui.hit(px-3,py-3,34,34,act(()->UnsClient.STATS.setOption("uiTheme",choice)));
+            }
+        }));
+        rows.add(choicesRow("Interface size","Scale the whole dashboard.",new String[]{"Compact","Default","Large"},
+            UnsClient.STATS.option("uiScale",1,3),i->UnsClient.STATS.setOption("uiScale",i)));
+        boolean anim=UnsClient.STATS.flag("uiAnimations",true);
+        rows.add(toggleRow("Smooth animations","Animate pages, cards and controls.",anim,()->UnsClient.STATS.setFlag("uiAnimations",!anim)));
+        boolean remember=UnsClient.STATS.flag("rememberPage",true);
+        rows.add(toggleRow("Remember last page","Reopen the dashboard where you left off.",remember,()->UnsClient.STATS.setFlag("rememberPage",!remember)));
+        return rows;
+    }
+    private List<Row> hudRows() {
+        List<Row> rows=new ArrayList<>();
+        rows.add(choicesRow("HUD font","In-game overlays.",new String[]{"Uns Client Font","Minecraft Font"},
+            HudFont.selection(),i->UnsClient.STATS.setOption("hudFont",i)));
+        rows.add(new Row(25,"The Client font may be a bit buggy!",(x,y,w,h)->{
+            ui.icon("warning",x+18,y+3,16,0xffff5555);
+            ui.clipped("The Client font may be a bit buggy!",x+40,y+3,w-58,12.5f,0xffff5555,false);
+        }));
+        rows.add(actionRow("HUD layout","Preview and drag the HUD panels into place.","Open editor",true,this::openHudEditor));
+        boolean snap=UnsClient.STATS.flag("hudSnap",true);
+        rows.add(toggleRow("Snap to guides","Align panels to edges, center and each other.",snap,()->UnsClient.STATS.setFlag("hudSnap",!snap)));
+        boolean armed=hudResetArmedUntil>System.nanoTime();
+        rows.add(actionRow("Reset HUD positions",armed?"Click again to put every panel back.":"Put every panel back in its default spot.",
+            armed?"Confirm":"Reset",false,()->{
+                long now=System.nanoTime();
+                if(hudResetArmedUntil>now) {UnsClient.STATS.resetHudPositions();hudResetArmedUntil=0;}
+                else {hudResetArmedUntil=now+3_000_000_000L;animationUntil=Math.max(animationUntil,hudResetArmedUntil+50_000_000L);}
+            }));
+        return rows;
+    }
+    private List<Row> waypointRows() {
+        List<Row> rows=new ArrayList<>();
+        rows.add(stepSlider("waypointScale","Marker size","How large waypoint markers appear.",4,21,i->(50+5*i)+"%"));
+        rows.add(stepSlider("waypointText","Label size","Name and distance text above markers.",5,21,i->(50+5*i)+"%"));
+        rows.add(stepSlider("waypointOpacity","Opacity","How strongly markers are drawn.",12,17,i->(20+5*i)+"%"));
+        boolean dist=UnsClient.STATS.flag("waypointDistance",true);
+        rows.add(toggleRow("Show distance","Add the distance in blocks to each label.",dist,()->UnsClient.STATS.setFlag("waypointDistance",!dist)));
+        boolean beam=UnsClient.STATS.flag("waypointBeam",true);
+        rows.add(toggleRow("Show beam","Draw a thin beam above each marker.",beam,()->UnsClient.STATS.setFlag("waypointBeam",!beam)));
+        boolean fade=UnsClient.STATS.flag("waypointFade",true);
+        rows.add(toggleRow("Fade when close","Make markers see-through as you approach.",fade,()->UnsClient.STATS.setFlag("waypointFade",!fade)));
+        return rows;
+    }
+    private List<Row> aboutRows() {
+        List<Row> rows=new ArrayList<>();
+        int on=0;
+        for(int i=0;i<MODULE_NAMES.length;i++) if(moduleEnabled(i)) on++;
+        rows.add(actionRow("Modules",on+" of "+MODULE_NAMES.length+" modules are turned on.","Manage",false,()->go(Page.MODULES)));
+        rows.add(actionRow("Interface defaults","Reset theme, size and animation settings.","Reset",false,()->{
+            UnsClient.STATS.setOption("uiTheme",Ui.DEFAULT_THEME);UnsClient.STATS.setOption("uiScale",1);
+            UnsClient.STATS.setFlag("uiAnimations",true);UnsClient.STATS.setFlag("rememberPage",true);
+        }));
+        rows.add(infoRow("Saving","Every change is saved automatically."));
+        return rows;
+    }
+    private Row stepSlider(String key,String label,String detail,int fallback,int steps,java.util.function.IntFunction<String> format) {
+        int cur=UnsClient.STATS.option(key,fallback,steps);
+        return sliderRow(label,detail,format.apply(cur),cur/(float)(steps-1),t->{
+            int i=Math.round(t*(steps-1));
+            if(i!=UnsClient.STATS.option(key,fallback,steps)) {UnsClient.STATS.setOption(key,i);revision++;}
+        });
+    }
+
+    // =====================================================================================
+    // Row components shared by settings and dialogs
+    // =====================================================================================
+    private Runnable act(Runnable r) {
+        return ()->{r.run();UnsClient.STATS.save();revision++;animationUntil=System.nanoTime()+200_000_000L;};
+    }
+    private float chrome(String id,float x,float y,float w,float h,boolean clickable) {
+        float hv=clickable?ui.hover(id,x,y,w,h):0;
+        if(boxed) ui.card(x,y,w,h,12,Ui.mix(Ui.CARD,Ui.CARD_HI,hv*.7f),Ui.mix(Ui.BORDER,Ui.BORDER_HI,hv));
+        else if(hv>.01f) g.round(x,y,w,h,10,Ui.alpha(0xffffff,.035f*hv));
+        return hv;
+    }
+    private Row toggleRow(String label,String detail,boolean value,Runnable toggle) {
+        return new Row(64,label+" "+detail,(x,y,w,h)->{
+            String id=idPrefix+label;
+            chrome(id,x,y,w,h,true);
+            ui.clipped(label,x+18,y+12,w-36-64,15,Ui.TEXT,true);
+            ui.clipped(detail,x+18,y+36,w-36-64,12.5f,Ui.MUTED,false);
+            ui.switchVisual(id,x+w-18-40,y+(h-22)/2,value);
+            ui.hit(x,y,w,h,act(toggle));
+        });
+    }
+    private Row choicesRow(String label,String detail,String[] choices,int selected,java.util.function.IntConsumer change) {
+        return new Row(64,label+" "+detail,(x,y,w,h)->{
+            String id=idPrefix+label;
+            chrome(id,x,y,w,h,false);
+            float minW=40,cw=ui.segmentedWidth(choices,32,minW);
+            if(cw>w-36-150) {minW=30;cw=ui.segmentedWidth(choices,32,minW);}
+            float labelW=Math.max(60,w-36-cw-16);
+            ui.clipped(label,x+18,y+12,labelW,15,Ui.TEXT,true);
+            ui.clipped(detail,x+18,y+36,labelW,12.5f,Ui.MUTED,false);
+            ui.segmented(id,x+w-18-cw,y+(h-32)/2,32,choices,selected,minW,i->act(()->change.accept(i)).run());
+        });
+    }
+    private Row colorRow(String label,String key,int fallback) {
+        String[] names={"Mint","Amber","Red","Violet","Cyan","Lime","White","Client theme","Pink"};
+        int n=VisualFeatures.PALETTE.length;
+        int sel=UnsClient.STATS.option(key,fallback,n);
+        return new Row(64,label+" color",(x,y,w,h)->{
+            String id=idPrefix+label;
+            chrome(id,x,y,w,h,false);
+            ui.text(label,x+18,y+12,15,Ui.TEXT,true);
+            ui.text(sel<names.length?names[sel]:"Custom",x+18,y+36,12.5f,Ui.MUTED,false);
+            float start=x+w-18-n*34+8;
+            for(int i=0;i<n;i++) {
+                float px=start+i*34,py=y+(h-26)/2;
+                float hv=ui.hover(id+i,px,py,26,26);
+                g.round(px,py,26,26,13,VisualFeatures.color(i)|0xff000000);
+                if(i==sel) g.stroke(px-4,py-4,34,34,17,2,Ui.TEXT);
+                else if(hv>.01f) g.stroke(px-3,py-3,32,32,16,1.5f,Ui.alpha(0xffffff,.5f*hv));
+                final int choice=i;
+                ui.hit(px-3,py-3,32,32,act(()->UnsClient.STATS.setOption(key,choice)));
+            }
+        });
+    }
+    private Row noteRow(String title,String detail,String extra) {
+        return new Row(88,title+" "+detail+" "+extra,(x,y,w,h)->{
+            chrome(idPrefix+title,x,y,w,h,false);
+            ui.iconTile(x+18,y+(h-36)/2,36,"info",Ui.ACCENT2,true);
+            ui.clipped(title,x+68,y+14,w-90,15,Ui.TEXT,true);
+            ui.clipped(detail,x+68,y+38,w-90,12.5f,Ui.MUTED,false);
+            ui.clipped(extra,x+68,y+58,w-90,12,Ui.DIM,false);
+        });
+    }
+    private Row infoRow(String title,String detail) {
+        return new Row(64,title+" "+detail,(x,y,w,h)->{
+            chrome(idPrefix+title,x,y,w,h,false);
+            ui.icon("check",x+22,y+(h-18)/2,18,Ui.OK);
+            ui.clipped(title,x+54,y+12,w-76,15,Ui.TEXT,true);
+            ui.clipped(detail,x+54,y+36,w-76,12.5f,Ui.MUTED,false);
+        });
+    }
+    private Row keyRow(String label,String detail,String keyLabel,boolean listening,Runnable begin,Runnable clear) {
+        return new Row(64,label+" "+detail+" key bind",(x,y,w,h)->{
+            String id=idPrefix+label;
+            chrome(id,x,y,w,h,false);
+            float kw=176,kx=x+w-18-kw,ky=y+(h-34)/2;
+            float used=kw+16+(clear!=null?76:0);
+            ui.clipped(label,x+18,y+12,w-36-used,15,Ui.TEXT,true);
+            ui.clipped(detail,x+18,y+36,w-36-used,12.5f,bindNotice.isEmpty()||!listening?Ui.MUTED:Ui.WARN,false);
+            ui.button(id+"k",kx,ky,kw,34,keyLabel,Ui.Kind.SECONDARY,listening,begin);
+            if(clear!=null) ui.button(id+"c",kx-8-68,ky,68,34,"Clear",Ui.Kind.GHOST,false,clear);
+        });
+    }
+    private Row sliderRow(String label,String detail,String valueText,float value,java.util.function.Consumer<Float> set) {
+        return new Row(80,label+" "+detail,(x,y,w,h)->{
+            String id=idPrefix+label;
+            chrome(id,x,y,w,h,false);
+            ui.clipped(label,x+18,y+12,w-36-110,15,Ui.TEXT,true);
+            ui.clipped(detail,x+18,y+35,w-36-110,12.5f,Ui.MUTED,false);
+            float vw=ui.width(valueText,13,true)+22;
+            g.round(x+w-18-vw,y+10,vw,26,13,Ui.mix(Ui.FIELD,Ui.ACCENT,.12f));
+            g.stroke(x+w-18-vw,y+10,vw,26,13,1,Ui.alpha(Ui.ACCENT,.3f));
+            ui.center(valueText,x+w-18-vw/2,y+10+(26-13*Ui.LH)/2,13,Ui.ACCENT,true);
+            ui.slider(id,x+18,y+h-28,w-36,value,set);
+        });
+    }
+    private Row stepperRow(String label,String detail,String valueText,Runnable prev,Runnable next,Runnable preview) {
+        return new Row(64,label+" "+detail,(x,y,w,h)->{
+            String id=idPrefix+label;
+            chrome(id,x,y,w,h,false);
+            float total=34+4+112+4+34+(preview!=null?10+90:0);
+            float cx=x+w-18-total,cy=y+(h-34)/2;
+            ui.clipped(label,x+18,y+12,w-36-total-14,15,Ui.TEXT,true);
+            ui.clipped(detail,x+18,y+36,w-36-total-14,12.5f,Ui.MUTED,false);
+            ui.button(id+"<",cx,cy,34,34,"<",Ui.Kind.SECONDARY,false,act(prev));
+            g.round(cx+38,cy,112,34,9,Ui.FIELD);
+            g.stroke(cx+38,cy,112,34,9,1,Ui.BORDER);
+            ui.clipped(valueText,cx+38+(112-Math.min(100,ui.width(valueText,14,true)))/2,cy+(34-14*Ui.LH)/2,100,14,Ui.TEXT,true);
+            ui.button(id+">",cx+154,cy,34,34,">",Ui.Kind.SECONDARY,false,act(next));
+            if(preview!=null) ui.button(id+"p",cx+198,cy,90,34,"Preview",Ui.Kind.SECONDARY,false,preview);
+        });
+    }
+    private Row actionRow(String label,String detail,String button,boolean primary,Runnable action) {
+        return new Row(64,label+" "+detail+" "+button,(x,y,w,h)->{
+            String id=idPrefix+label;
+            chrome(id,x,y,w,h,false);
+            float bw=Math.max(104,ui.width(button,14,true)+34);
+            ui.clipped(label,x+18,y+12,w-36-bw-14,15,Ui.TEXT,true);
+            ui.clipped(detail,x+18,y+36,w-36-bw-14,12.5f,Ui.MUTED,false);
+            ui.button(id+"b",x+w-18-bw,y+(h-34)/2,bw,34,button,primary?Ui.Kind.PRIMARY:Ui.Kind.SECONDARY,false,act(action));
+        });
+    }
+    private Row glowRow() {
+        return textListRow("glowNames","Entity names","Comma-separated names.",EntityGlow.DEFAULT_NAMES,
+            "Example: Zombie, Enderman");
+    }
+    private Row dropIgnoreRow() {
+        return textListRow("dropIgnoreItems","Ignored items","Comma-separated names to ignore.","",
+            "Example: Enchanted Book, Recombobulator 3000");
+    }
+    private Row textListRow(String key,String label,String detail,String fallback,String example) {
+        return new Row(78,label+" "+detail+" "+example,(x,y,w,h)->{
+            String id=idPrefix+"textList"+key;
+            chrome(id,x,y,w,h,false);
+            ui.text(label,x+18,y+8,15,Ui.TEXT,true);
+            boolean editing=textEditing && textEditingKey.equals(key);
+            ui.clipped(editing?"Edit, then apply.":detail,x+18,y+29,170,12.5f,Ui.MUTED,false);
+            ui.clipped(example,x+18,y+49,Math.max(100,w-220),11.5f,Ui.DIM,false);
+            float fx=x+200,by=y+22;
+            if(editing) {
+                float bw=84,fw=w-200-18-(bw*2+8)-10,ty=by+(34-13.5f*Ui.LH)/2;
+                g.round(fx,by,fw,34,10,Ui.FIELD);
+                g.stroke(fx,by,fw,34,10,1.6f,Ui.ACCENT);
+                textInner=fw-24;
+                int start=textVisibleStart();
+                String shown=textDraft.substring(start);
+                while(!shown.isEmpty() && ui.width(shown,13.5f,false)>textInner)
+                    shown=shown.substring(0,shown.offsetByCodePoints(shown.length(),-1));
+                if(textSelectAll && !shown.isEmpty())
+                    g.round(fx+10,by+6,ui.width(shown,13.5f,false)+4,22,5,Ui.alpha(Ui.ACCENT,.3f));
+                if(shown.isEmpty()) ui.clipped(key.startsWith("partyRule.")?(key.endsWith(".trigger")?"!warp":"/p warp"):
+                    key.equals("completedCommissionText")?"Enter title text...":"Enter comma-separated names...",fx+12,ty,textInner,13.5f,Ui.DIM,false);
+                else ui.text(shown,fx+12,ty,13.5f,Ui.TEXT,false);
+                if(((System.nanoTime()/530_000_000L)&1)==0) {
+                    float caret=fx+12+ui.width(textDraft.substring(start,Math.min(textCursor,textDraft.length())),13.5f,false);
+                    g.fill(caret,by+8,1.4f,18,Ui.ACCENT);
+                }
+                final float abs=fx+12+ui.offX;final int from=start;
+                ui.hit(fx,by,fw,34,()->{
+                    int pos=from;
+                    while(pos<textDraft.length()) {
+                        int next=textDraft.offsetByCodePoints(pos,1);
+                        if(abs+ui.width(textDraft.substring(from,next),13.5f,false)>mx) break;
+                        pos=next;
+                    }
+                    textCursor=pos;textSelectAll=false;
+                });
+                ui.button(id+"a",x+w-18-bw*2-8,by,bw,34,"Apply",Ui.Kind.PRIMARY,false,act(this::applyTextEdit));
+                ui.button(id+"c",x+w-18-bw,by,bw,34,"Cancel",Ui.Kind.SECONDARY,false,act(this::endTextEdit));
+            } else {
+                String value=UnsClient.STATS.textOption(key,fallback);
+                float bw=112;
+                ui.clipped(value.isBlank()?"None":value,fx,by+(34-13*Ui.LH)/2,w-200-18-bw-12,13,Ui.MUTED,false);
+                ui.button(id+"e",x+w-18-bw,by,bw,34,"Edit",Ui.Kind.SECONDARY,false,()->beginTextEdit(key,fallback));
+            }
+        });
+    }
+
+    // =====================================================================================
+    // Module configuration dialog
+    // =====================================================================================
+    private void openDialog(int index) {
+        partyEditor=-1;
+        slayerLocationsExpanded=false;
+        locationOffset=0;locationQuery="";
+        dialog=index;dScroll=dTarget=0;slayerConfigPage=0;focusSearch(false);binding=false;
+        ui.put("dialog",0);revision++;animationUntil=System.nanoTime()+300_000_000L;
+    }
+    private void closeDialog() {
+        endTextEdit();autoBinding=false;freelookBinding=false;itemSearchBinding=false;dialog=-1;revision++;
+        animationUntil=System.nanoTime()+120_000_000L;
+    }
+    private int groupOf(int index) {
+        for(int i=0;i<MODULE_GROUPS.length;i++) for(int m:MODULE_GROUPS[i]) if(m==index) return i;
+        return 0;
+    }
+    private void drawDialog() {
+        ui.hits.clear();ui.blocked=false;
+        idPrefix="d:";boxed=true;
+        float e=ui.anim("dialog",1,14);
+        g.overlay(((int)(0xc0*e)<<24)|0x04060e);
+        List<Row> rows=dialogRows(dialog);
+        float dw=Math.min(780,W-60),pad=24,gap=8,head=90,foot=72;
+        float tabs=dialog==20?54:0;
+        float contentH=0;
+        for(Row r:rows) contentH+=r.h+gap;
+        contentH=Math.max(0,contentH-gap);
+        float dh=Math.min(H-40,head+tabs+contentH+26+foot);
+        float dx=(W-dw)/2,dy=(H-dh)/2+(1-e)*16;
+        ui.rawHit(0,0,W,H,this::closeDialog);
+        ui.rawHit(dx,dy,dw,dh,()->{});
+        g.shadow(dx,dy,dw,dh,18,18,34);
+        g.round(dx,dy,dw,dh,18,Ui.PANEL);
+        g.stroke(dx,dy,dw,dh,18,1,Ui.BORDER_HI);
+        int tint=GROUP_TINT[groupOf(dialog)];
+        ui.iconTile(dx+pad,dy+22,46,MODULE_ICONS[dialog],tint,true);
+        float closeX=dx+dw-pad-34;
+        float switchX=closeX-18-40;
+        boolean on=moduleEnabled(dialog);
+        String state=on?"Enabled":"Disabled";
+        float stateW=ui.width(state,13,true);
+        float titleMax=switchX-10-stateW-(dx+pad+62)-14;
+        ui.clipped(MODULE_NAMES[dialog],dx+pad+62,dy+22,Math.max(80,titleMax),21,Ui.TEXT,true);
+        ui.clipped(MODULE_DESCRIPTIONS[dialog],dx+pad+62,dy+52,Math.max(80,titleMax),13,Ui.MUTED,false);
+        ui.right(state,switchX-10,dy+33+(22-13*Ui.LH)/2,13,on?Ui.mix(Ui.MUTED,Ui.OK,.5f):Ui.DIM,true);
+        ui.switchVisual("dlgEnable",switchX,dy+33,on);
+        ui.hit(switchX-stateW-14,dy+26,stateW+14+40+6,36,()->toggleModule(dialog));
+        float chv=ui.hover("dlgClose",closeX,dy+27,34,34);
+        g.round(closeX,dy+27,34,34,10,Ui.mix(Ui.CARD,Ui.CARD_HI,chv));
+        g.stroke(closeX,dy+27,34,34,10,1,Ui.mix(Ui.BORDER,Ui.BORDER_HI,chv));
+        ui.icon("close",closeX+9,dy+36,16,Ui.mix(Ui.MUTED,Ui.TEXT,chv));
+        ui.hit(closeX,dy+27,34,34,this::closeDialog);
+        g.fill(dx+1,dy+head-1,dw-2,1,Ui.BORDER);
+        if(tabs>0) {
+            String[] names={"Tracking","Indicators","Timers & chat","Audio & rewards","Extras","Color","Locations"};
+            ui.segmented("slayerTabs",dx+pad,dy+head+10,34,names,slayerConfigPage,60,i->{
+                endTextEdit();
+                if(i==LOCATION_PAGE) places=SlayerLocations.catalog(minecraft);
+                slayerConfigPage=i;dScroll=dTarget=0;revision++;
+            });
+        }
+        float ly=dy+head+tabs,lh=dh-head-tabs-foot;
+        dMax=Math.max(0,contentH+26-lh);
+        dTarget=Math.min(dTarget,dMax);dScroll=Math.min(dScroll,dMax);
+        ui.viewport(dx+1,ly,dw-2,lh);
+        float ox=dx+pad,oy=ly+10-dScroll;
+        ui.origin(ox,oy);
+        float ry=0;
+        for(Row r:rows) {r.draw.draw(0,ry,dw-pad*2,r.h);ry+=r.h+gap;}
+        ui.endOrigin(ox,oy);
+        ui.endViewport();
+        ui.scrollbar(dx+dw-9,ly+6,lh-12,dScroll,dMax);
+        float fy=dy+dh-foot;
+        g.fill(dx+1,fy,dw-2,1,Ui.BORDER);
+        ui.icon("check",dx+pad,fy+(foot-16)/2,16,Ui.OK);
+        ui.text("Changes are saved automatically",dx+pad+24,fy+(foot-13*Ui.LH)/2,13,Ui.DIM,false);
+        float bx=dx+dw-pad-120;
+        ui.button("dlgDone",bx,fy+(foot-40)/2,120,40,"Done",Ui.Kind.PRIMARY,false,this::closeDialog);
+        if(dialog!=8 && dialog!=26) {
+            final int index=dialog;
+            ui.button("dlgReset",bx-10-160,fy+(foot-40)/2,160,40,"Reset to defaults",Ui.Kind.SECONDARY,false,
+                act(()->resetConfig(index)));
+        }
+    }
+
+    private static final String[][][] SLAYER_PAGES={
+        {{"hud","Slayer HUD","Show the active quest."},{"bossBar","Boss bar","Show the tracked boss's health."},
+         {"bossBarBackground","Boss bar background","Show the panel behind the boss health bar."},
+         {"bossGlow","Boss glow","Outline the tracked boss."},{"miniGlow","Miniboss glow","Outline nearby Slayer minibosses."},
+         {"bossAlert","Boss alert","Show a title when the boss spawns."},{"miniAlert","Miniboss alert","Show a title for nearby minibosses."}},
+        {{"attunement","Blaze attunement","Color the Demonlord by its attunement."},{"holyIce","Holy Ice indicator","Show the Twinclaws warning."},
+         {"stake","Stake indicator","Show the Vampire vulnerability indicator."},{"mania","Mania indicator","Show the Vampire Mania warning."},
+         {"miniName","Miniboss names","Include the miniboss name in alerts."},{"firePillar","Fire pillar alert","Show nearby Demonlord pillar countdowns."}},
+        {{"timer","Slayer timer","Report kill times and save personal bests."},{"callFail","Maddox on failure","Offer a clickable call after failure or cancellation."},
+         {"callKill","Maddox on kill","Offer a clickable call after a kill."},{"hideMiniChat","Hide miniboss chat","Suppress miniboss spawn messages."},
+         {"hideShieldChat","Hide shield chat","Suppress Hellion Shield messages."},{"beacons","Beacon markers","Mark nearby Voidgloom beacons."}},
+        {{"laser","Laser timer","Show the Voidgloom riding phase timer."},{"rewards","Reward highlights","Highlight unclaimed Slayer rewards."},
+         {"muteSpider","Mute spider sounds","Mute selected Spider Slayer area sounds."},{"muteWolf","Mute wolf sounds","Mute wolf sounds in the Park and Hub."},
+         {"muteBlaze","Mute blaze sounds","Mute selected Crimson Isle sounds."},{"muteEnderman","Mute Enderman sounds","Mute Enderman sounds in the End."}},
+        {{"effigies","Effigy waypoints","Mark unbroken effigies in Stillgore Ch\u00e2teau."},{"heal","Healing indicator","Warn when health is below the threshold."},
+         {"yang","Yang Glyph alert","Warn when the Voidgloom holds a beacon."},{"nukekubi","Nukekubi highlights","Outline nearby Nukekubi heads."}}
+    };
+    private static final Set<String> SLAYER_OFF_BY_DEFAULT=Set.of("miniName","callKill","hideMiniChat","hideShieldChat",
+        "muteSpider","muteWolf","muteBlaze","muteEnderman");
+    private Row slayerToggle(String key,String label,String detail) {
+        boolean value=UnsClient.STATS.flag("slayer."+key,!SLAYER_OFF_BY_DEFAULT.contains(key));
+        return toggleRow(label,detail,value,()->UnsClient.STATS.setFlag("slayer."+key,!value));
+    }
+    private Row locationDropdown() {
+        return new Row(slayerLocationsExpanded?280:54,"SkyBlock locations",(x,y,w,h)->{
+            chrome("places",x,y,w,h,false);
+            int count=SlayerLocations.count();
+            ui.icon("pin",x+16,y+17,18,Ui.ACCENT);
+            ui.text(count+" selected",x+43,y+15,15,Ui.TEXT,true);
+            if(slayerLocationsExpanded) {
+                ui.button("clearPicks",x+w-250,y+10,92,32,"Clear all",Ui.Kind.GHOST,false,
+                    act(()->SlayerLocations.clear(true)));
+            }
+            ui.button("pickPlaces",x+w-152,y+10,136,32,slayerLocationsExpanded?"Collapse":"Choose locations",
+                Ui.Kind.SECONDARY,slayerLocationsExpanded,()->{
+                    endTextEdit();
+                    slayerLocationsExpanded=!slayerLocationsExpanded;
+                    if(slayerLocationsExpanded) {
+                        places=SlayerLocations.catalog(minecraft);
+                        locationOffset=0;
+                        locationQuery="";
+                    }
+                    revision++;
+                });
+            if(!slayerLocationsExpanded) return;
+
+            boolean focused=textEditing && textEditingKey.equals("locationSearch");
+            if(focused && !locationQuery.equals(textDraft)) {
+                locationQuery=textDraft;
+                locationOffset=0;
+            }
+            String query=locationQuery.toLowerCase(Locale.ROOT).strip();
+            var filtered=places.stream().filter(place->place.name().toLowerCase(Locale.ROOT).contains(query)).toList();
+            boolean custom=filtered.isEmpty() && !query.isBlank() && !query.contains("|") && query.length()<=64;
+            if(custom) filtered=List.of(new SlayerLocations.Place(locationQuery.strip(),false));
+            float sx=x+14,sy=y+51,sw=w-238;
+            g.round(sx,sy,sw,32,8,Ui.FIELD);
+            g.stroke(sx,sy,sw,32,8,1,focused?Ui.ACCENT:Ui.BORDER);
+            ui.icon("search",sx+9,sy+8,16,Ui.MUTED);
+            String placeholder="Search islands and areas, or type a new area";
+            float tx=sx+33;
+            if(focused) {
+                textInner=sw-72;
+                int start=textVisibleStart();
+                String visible=textDraft.substring(start);
+                if(textSelectAll) g.round(tx-2,sy+5,Math.min(textInner,ui.width(visible,13.5f,false))+4,22,4,Ui.alpha(Ui.ACCENT,.25f));
+                ui.clipped(textDraft.isEmpty()?placeholder:visible,tx,sy+6,textInner,13.5f,textDraft.isEmpty()?Ui.DIM:Ui.TEXT,false);
+                if(((System.nanoTime()/530_000_000L)&1)==0)
+                    g.fill(tx+ui.width(textDraft.substring(start,textCursor),13.5f,false),sy+7,1.5f,18,Ui.ACCENT);
+            } else ui.clipped(locationQuery.isEmpty()?placeholder:locationQuery,tx,sy+6,sw-72,13.5f,
+                locationQuery.isEmpty()?Ui.DIM:Ui.TEXT,false);
+            ui.hit(sx,sy,sw-32,32,()->beginTextEdit("locationSearch",locationQuery));
+            if(!locationQuery.isEmpty()) {
+                ui.icon("close",sx+sw-24,sy+9,14,Ui.MUTED);
+                ui.hit(sx+sw-32,sy,32,32,()->{
+                    locationQuery="";locationOffset=0;
+                    beginTextEdit("locationSearch","");
+                });
+            }
+            int size=filtered.size();
+            locationMax=Math.max(0,(size-11)/2*2);
+            locationOffset=Math.min(locationOffset,locationMax);
+            int end=Math.min(locationOffset+12,size);
+            ui.center(size==0?"No matches":(locationOffset+1)+"–"+end+" of "+size,x+w-156,sy+7,12,Ui.MUTED,false);
+            ui.button("placesPrev",x+w-94,sy,36,32,"<",Ui.Kind.SECONDARY,false,()->{
+                locationOffset=Math.max(0,locationOffset-12);revision++;
+            });
+            ui.button("placesNext",x+w-52,sy,36,32,">",Ui.Kind.SECONDARY,false,()->{
+                locationOffset=Math.min(locationMax,locationOffset+12);revision++;
+            });
+            float cell=(w-32)/2;
+            for(int i=locationOffset;i<end;i++) {
+                var place=filtered.get(i);
+                boolean selected=SlayerLocations.selected(place);
+                float px=x+12+(i%2)*(cell+8),py=y+90+((i-locationOffset)/2)*31;
+                int tint=selected?Ui.ACCENT:Ui.MUTED;
+                boolean hover=ui.hovered(px,py,cell,29);
+                g.round(px,py,cell,29,7,Ui.alpha(selected?Ui.ACCENT:Ui.TEXT,selected?(hover?.2f:.12f):(hover?.08f:.025f)));
+                g.stroke(px+9,py+7,15,15,4,1.2f,selected?tint:Ui.DIM);
+                if(selected) ui.icon("check",px+9,py+7,15,tint);
+                ui.clipped(place.name(),px+34,py+5,cell-102,13,Ui.TEXT,selected);
+                ui.right(custom?"Custom":place.island()?"Island":"Area",px+cell-11,py+6,12,tint,false);
+                ui.hit(px,py,cell,29,act(()->{
+                    SlayerLocations.toggle(place);
+                    if(custom) places=SlayerLocations.catalog(minecraft);
+                }));
+            }
+        });
+    }
+
+    private void editPartyRule(int index) {
+        endTextEdit();
+        partyEditor=index;
+        if(index>=0) dTarget=72f*(index+1);
+        revision++;
+    }
+
+    private void partyRows(List<Row> rows) {
+        int count=PartyAssist.count();
+        if(count<PartyAssist.LIMIT) {
+            rows.add(actionRow("Party chat rules","First matching rule wins. Your own messages are ignored.","Add rule",true,()->{
+                PartyAssist.add();
+                editPartyRule(PartyAssist.count()-1);
+            }));
+        }
+        for(int index=0;index<count;index++) {
+            final int i=index;
+            PartyAssist.Rule rule=PartyAssist.rule(i);
+            boolean expanded=partyEditor==i;
+            String key=PartyAssist.key(i);
+            rows.add(new Row(64,"Party rule "+(i+1),(x,y,w,h)->{
+                String id=idPrefix+key;
+                chrome(id,x,y,w,h,false);
+                g.round(x+14,y+14,38,36,10,Ui.alpha(Ui.ACCENT,.12f));
+                ui.center(Integer.toString(i+1),x+33,y+18,17,Ui.ACCENT,true);
+                ui.clipped(rule.trigger().isEmpty()?"New trigger":rule.trigger(),x+66,y+10,w-250,15,Ui.TEXT,true);
+                String detail=rule.valid()?rule.command():"Set a message and a command starting with /";
+                ui.clipped(detail,x+66,y+35,w-250,13,rule.valid()?Ui.MUTED:Ui.WARN,false);
+                ui.button(id+"edit",x+w-166,y+15,86,34,expanded?"Close":"Edit",Ui.Kind.SECONDARY,expanded,
+                    ()->editPartyRule(expanded?-1:i));
+                ui.switchVisual(id,x+w-58,y+21,rule.valid() && rule.enabled());
+                ui.hit(x+w-69,y+10,61,44,act(()->{
+                    if(rule.valid()) PartyAssist.toggle(i);
+                    else editPartyRule(i);
+                }));
+            }));
+            if(!expanded) continue;
+            rows.add(textListRow(key+"trigger","Party message","Full message, any case.",rule.trigger(),"Example: !warp"));
+            rows.add(textListRow(key+"command","Your command","Include the slash.",rule.command(),"Example: /p warp"));
+            rows.add(new Row(56,"Rule order",(x,y,w,h)->{
+                chrome(key+"order",x,y,w,h,false);
+                ui.text("Rule "+(i+1)+" of "+count,x+18,y+17,14,Ui.MUTED,true);
+                if(i>0) ui.button(key+"up",x+w-350,y+11,102,34,"Move up",Ui.Kind.SECONDARY,false,
+                    act(()->{PartyAssist.move(i,i-1);editPartyRule(i-1);}));
+                if(i+1<count) ui.button(key+"down",x+w-240,y+11,112,34,"Move down",Ui.Kind.SECONDARY,false,
+                    act(()->{PartyAssist.move(i,i+1);editPartyRule(i+1);}));
+                ui.button(key+"remove",x+w-120,y+11,104,34,"Remove",Ui.Kind.GHOST,false,
+                    act(()->{PartyAssist.remove(i);editPartyRule(-1);}));
+            }));
+        }
+        rows.add(noteRow("One-second delay","Party > Alex: !warp   runs   /p warp   with the example rule.",
+            "Works with any rank or no rank. Only the saved command runs."));
+    }
+
+    private List<Row> dialogRows(int index) {
+        List<Row> rows=new ArrayList<>();
+        switch(index) {
+            case 41 -> {
+                rows.add(colorRow("Lock marker color","treasureChestColor",7));
+                rows.add(noteRow("How to use","Look at a treasure chest to reveal the lock marker.",
+                    "The marker follows the server's lock-picking particles."));
+            }
+            case 37 -> {
+                rows.add(actionRow("Search items","Find items in your synced storage.","Open search",true,()->{
+                    if(SkyblockContext.onSkyblock(minecraft)) minecraft.gui.setScreen(new ItemSearchScreen(this));
+                }));
+                String key=itemSearchBinding?"Press a key or mouse button":UnsClient.itemSearchKey.isUnbound()?"Not bound":UnsClient.itemSearchKey.getTranslatedKeyMessage().getString();
+                rows.add(keyRow("Open item search","Optional keybind. You can also use /uns items.",key,itemSearchBinding,
+                    ()->itemSearchBinding=true,()->setItemSearchKey(InputConstants.UNKNOWN)));
+                rows.add(noteRow("Storage sync","Items appear after their storage has been visited or synced.",
+                    "Island chests are recorded locally when opened on your own island."));
+                boolean bazaar=UnsClient.STATS.flag("itemSearchBazaar",false);
+                rows.add(toggleRow("Use Bazaar prices","Off by default; use NPC sell prices for Ironman.",bazaar,
+                    ()->UnsClient.STATS.setFlag("itemSearchBazaar",!bazaar)));
+                for(var source:ItemSearchData.Source.values()) {
+                    boolean enabled=source.enabled();
+                    rows.add(toggleRow(source.label,"Include "+source.label+" in search results.",enabled,
+                        ()->UnsClient.STATS.setFlag("itemSearch."+source.name(),!enabled)));
+                }
+            }
+            case 34 -> partyRows(rows);
+            case 2 -> {
+                rows.add(colorRow("Marker color","commissionMarkerColor",7));
+                boolean box=WaypointStyle.showBox();
+                rows.add(toggleRow("Waypoint label background","Show a box behind the marker name and distance.",box,
+                    ()->UnsClient.STATS.setFlag("waypointBox",!box)));
+                boolean names=UnsClient.STATS.flag("commissionMarkerNames",false);
+                rows.add(toggleRow("Show commission name","Include the matching commission in each marker label.",names,
+                    ()->UnsClient.STATS.setFlag("commissionMarkerNames",!names)));
+            }
+            case 3 -> {
+                rows.add(colorRow("Marker color","emissaryMarkerColor",7));
+                rows.add(choicesRow("Visibility","When to show markers",new String[]{"Always","After completion"},
+                    UnsClient.STATS.emissariesOnlyDone()?1:0,i->UnsClient.STATS.setEmissariesOnlyDone(i==1)));
+                boolean closest=UnsClient.STATS.flag("emissaryClosest",false);
+                rows.add(toggleRow("Closest only","Show the nearest emissary to your position.",closest,
+                    ()->UnsClient.STATS.setFlag("emissaryClosest",!closest)));
+                boolean box=WaypointStyle.showBox();
+                rows.add(toggleRow("Waypoint label background","Show a box behind the marker name and distance.",box,
+                    ()->UnsClient.STATS.setFlag("waypointBox",!box)));
+            }
+            case 4 -> {
+                boolean notification=UnsClient.STATS.flag("fetchurNotification",false);
+                rows.add(toggleRow("Use drop card","Show Fetchur's answer as a card instead of chat.",notification,
+                    ()->UnsClient.STATS.setFlag("fetchurNotification",!notification)));
+                rows.add(choicesRow("Card duration","How long the Fetchur card stays visible.",new String[]{"2 sec","3 sec","4 sec"},
+                    UnsClient.STATS.option("fetchurCardDuration",1,3),i->UnsClient.STATS.setOption("fetchurCardDuration",i)));
+            }
+            case 5 -> {
+                boolean notification=UnsClient.STATS.flag("puzzlerNotification",false);
+                rows.add(toggleRow("Use drop card","Show the Puzzler coordinates as a card instead of chat.",notification,
+                    ()->UnsClient.STATS.setFlag("puzzlerNotification",!notification)));
+                rows.add(choicesRow("Card duration","How long the Puzzler card stays visible.",new String[]{"2 sec","3 sec","4 sec"},
+                    UnsClient.STATS.option("puzzlerCardDuration",1,3),i->UnsClient.STATS.setOption("puzzlerCardDuration",i)));
+            }
+            case 6 -> rows.add(colorRow("HUD color","commissionHudColor",7));
+            case 7 -> rows.add(colorRow("HUD color","powderHudColor",7));
+            case 8 -> {
+                rows.add(noteRow("Waypoint sharing","Sharing stays enabled while the minimap is active.",
+                    "Lobby IDs and discovered coordinates are shared with hysky.de."));
+                rows.add(noteRow("Connection","Status: "+CrystalSharing.status(),
+                    "Authentication uses your profile ID, public key and signed verification data."));
+            }
+            case 9 -> {
+                String key=autoBinding?"Press a key or mouse button":
+                    UnsClient.autoClickKey.isUnbound()?"Not bound":UnsClient.autoClickKey.getTranslatedKeyMessage().getString();
+                rows.add(keyRow("Hold key","Hold to repeat left click.",key,autoBinding,()->autoBinding=true,
+                    ()->setAutoKey(InputConstants.UNKNOWN)));
+                int cps=UnsClient.STATS.clickRate();
+                rows.add(sliderRow("Click rate","Clicks per second while the key is held.",cps+" CPS",(cps-1)/9f,
+                    t->UnsClient.STATS.setClickRate(1+Math.round(9*t))));
+                rows.add(infoRow("Timing","Timing variation remains fixed at \u00b110%."));
+            }
+            case 30 -> {
+                String key=itemLockBinding?"Press a key or mouse button":ItemLock.key.isUnbound()?"Not bound":ItemLock.key.getTranslatedKeyMessage().getString();
+                rows.add(keyRow("Toggle item lock","Protect or unprotect the item in your hand.",key,itemLockBinding,
+                    ()->itemLockBinding=true,()->setItemLockKey(InputConstants.UNKNOWN)));
+                rows.add(infoRow("Protection","Locked items cannot be dropped with Q or thrown from an inventory."));
+            }
+            case 10 -> {
+                boolean block=UnsClient.STATS.flag("blockWrong",true);
+                rows.add(toggleRow("Block incorrect clicks","Prevent clicks on incorrect experiment tiles.",block,
+                    ()->UnsClient.STATS.setFlag("blockWrong",!block)));
+            }
+            case 13 -> {
+                rows.add(colorRow("Health color","healthColor",2));
+                rows.add(colorRow("Mana color","manaColor",4));
+                rows.add(actionRow("Position and size","Move and resize each bar in the HUD editor.","Open HUD editor",false,this::openHudEditor));
+            }
+            case 14 -> rows.add(stepSlider("raritySize","Highlight size","Size of the rarity background behind each item.",
+                2,5,i->(50+25*i)+"%"));
+            case 15 -> {
+                boolean item=UnsClient.STATS.flag("thirdPersonItem",false);
+                rows.add(toggleRow("Render held items","Keep the held item visible while your body is hidden.",item,
+                    ()->UnsClient.STATS.setFlag("thirdPersonItem",!item)));
+                boolean crosshair=UnsClient.STATS.flag("thirdPersonCrosshair",false);
+                rows.add(toggleRow("Show crosshair","Keep the crosshair visible while your player is hidden in third person.",crosshair,
+                    ()->UnsClient.STATS.setFlag("thirdPersonCrosshair",!crosshair)));
+            }
+            case 16 -> {
+                rows.add(colorRow("Title color","abilityColor",7));
+                rows.add(choicesRow("Duration","Time the title stays on screen",new String[]{"2 sec","3 sec","5 sec"},
+                    UnsClient.STATS.option("abilityDuration",1,3),i->UnsClient.STATS.setOption("abilityDuration",i)));
+                rows.add(choicesRow("Title size","Screen width limits the maximum size",
+                    new String[]{"75%","100%","125%","150%","200%","225%","250%"},
+                    UnsClient.STATS.option("abilitySize",1,7),i->UnsClient.STATS.setOption("abilitySize",i)));
+                int sound=UnsClient.STATS.option("abilitySound",2,AbilityReady.SOUNDS.length);
+                rows.add(stepperRow("Sound","Choose and preview a notification",AbilityReady.SOUNDS[sound],
+                    ()->changeAbilitySound(sound-1),()->changeAbilitySound(sound+1),()->AbilityReady.playSound(sound)));
+                rows.add(stepperRow("Sound volume","Adjust in 25% steps, up to 300%.",AbilityReady.volumePercent()+"%",
+                    ()->changeAbilityVolume(-1),()->changeAbilityVolume(1),()->AbilityReady.playSound(sound)));
+                boolean card=UnsClient.STATS.flag("abilityCard",false);
+                boolean title=UnsClient.STATS.flag("abilityTitle",!card);
+                rows.add(toggleRow("Center-screen title","Show the large ability-ready message in the middle of the screen.",title,
+                    ()->UnsClient.STATS.setFlag("abilityTitle",!title)));
+                rows.add(toggleRow("Notification card","Show ability-ready alerts in the shared card. Both outputs can be enabled.",card,
+                    ()->UnsClient.STATS.setFlag("abilityCard",!card)));
+                boolean chat=UnsClient.STATS.flag("abilityChat",true);
+                rows.add(toggleRow("Chat message","Show the local Uns message when an ability is ready.",chat,
+                    ()->UnsClient.STATS.setFlag("abilityChat",!chat)));
+            }
+            case 17 -> {
+                rows.add(glowRow());
+                boolean exact=UnsClient.STATS.flag("glowExact",false);
+                rows.add(toggleRow("Exact name match","Match the whole name instead of any part.",exact,
+                    ()->UnsClient.STATS.setFlag("glowExact",!exact)));
+                rows.add(colorRow("Outline color","entityColor",7));
+            }
+            case 18 -> {
+                rows.add(choicesRow("Camera distance","Scroll to adjust while freelook is active.",
+                    new String[]{"2","4","6","8","12","16","20"},
+                    UnsClient.STATS.option("freelookDistance",1,7),i->UnsClient.STATS.setOption("freelookDistance",i)));
+                String key=freelookBinding?"Press a key":UnsClient.freelookKey.isUnbound()?"Not bound":
+                    UnsClient.freelookKey.getTranslatedKeyMessage().getString();
+                rows.add(keyRow("Toggle key","Optional key to turn freelook on or off.",key,freelookBinding,
+                    ()->freelookBinding=true,()->setFreelookKey(InputConstants.UNKNOWN)));
+                rows.add(noteRow("Camera controls","Move your mouse to look around while freelook is active.",
+                    "Toggle again to restore your previous camera view."));
+            }
+            case 20 -> {
+                if(slayerConfigPage==LOCATION_PAGE) {
+                    boolean filter=UnsClient.STATS.flag("slayer.locationFilter",false);
+                    rows.add(toggleRow("Only selected locations",filter?"Checked islands include every area on that island.":
+                        "Active everywhere. Checking a location turns this filter on.",filter,
+                        ()->UnsClient.STATS.setFlag("slayer.locationFilter",!filter)));
+                    rows.add(locationDropdown());
+                } else if(slayerConfigPage<5) {
+                    for(String[] t:SLAYER_PAGES[slayerConfigPage]) rows.add(slayerToggle(t[0],t[1],t[2]));
+                    if(slayerConfigPage==4) rows.add(choicesRow("Healing threshold","Health in hearts.",
+                        new String[]{"1","2","3","4","5","6","7","8","9","10"},
+                        UnsClient.STATS.option("slayerHealThreshold",3,10),i->UnsClient.STATS.setOption("slayerHealThreshold",i)));
+                } else rows.add(colorRow("Slayer highlight color","slayerColor",7));
+            }
+            case 21 -> {
+                boolean card=UnsClient.STATS.flag("dropCard",true);
+                rows.add(toggleRow("Show drop cards","Display matching drops in the shared notification card.",card,
+                    ()->UnsClient.STATS.setFlag("dropCard",!card)));
+                rows.add(choicesRow("Minimum rarity","Show this tier and above; pets and crops count as Rare.",
+                    new String[]{"Rare+","Very rare+","Crazy rare+","Insane only"},
+                    UnsClient.STATS.option("dropMinimumRarity",0,4),i->UnsClient.STATS.setOption("dropMinimumRarity",i)));
+                rows.add(dropIgnoreRow());
+                rows.add(choicesRow("Display time","Seconds per notification.",new String[]{"1 sec","2 sec","3 sec","4 sec"},
+                    UnsClient.STATS.option("dropDuration",1,4),i->UnsClient.STATS.setOption("dropDuration",i)));
+                rows.add(choicesRow("Text size","Maximum size before fitting the screen.",new String[]{"100%","150%","200%","250%"},
+                    UnsClient.STATS.option("dropSize",0,4),i->UnsClient.STATS.setOption("dropSize",i)));
+                boolean sound=UnsClient.STATS.flag("dropSound",true);
+                rows.add(toggleRow("Notification sound","Play a chime for each drop.",sound,()->UnsClient.STATS.setFlag("dropSound",!sound)));
+                rows.add(actionRow("Preview","Turns alerts on and shows a sample drop.","Show preview",true,()->{
+                    UnsClient.STATS.setFlag("dropAlerts",true);DropAlerts.preview();closeDialog();
+                }));
+            }
+            case 22 -> {
+                rows.add(colorRow("HUD color","cooldownHudColor",7));
+                rows.add(noteRow("Cooldown detection","Uses server cooldowns or item ability lore when used.",
+                    "The item must remain in your inventory to show its model."));
+            }
+            case 23 -> {
+                for(var warning:DonExpressoTimer.WARNINGS) {
+                    boolean enabled=UnsClient.STATS.flag(warning.setting(),true);
+                    rows.add(toggleRow("Don Expresso · "+warning.label(),"Warn once when the event boss bar reaches this time.",enabled,
+                        ()->UnsClient.STATS.setFlag(warning.setting(),!enabled)));
+                }
+                String[] reminderSettings={"eventReminder10Min","eventReminder5Min","eventReminder1Min","eventReminderAtStart"};
+                String[] reminderLabels={"10 minutes before","5 minutes before","1 minute before","At event start"};
+                for(int i=0;i<reminderSettings.length;i++) {
+                    String setting=reminderSettings[i];
+                    boolean enabled=UnsClient.STATS.flag(setting,i==1);
+                    rows.add(toggleRow(reminderLabels[i],"Show an event card at this reminder time.",enabled,
+                        ()->UnsClient.STATS.setFlag(setting,!enabled)));
+                }
+                rows.add(choicesRow("Card duration","How long the event card stays visible.",new String[]{"2 sec","3 sec","4 sec"},
+                    UnsClient.STATS.option("eventCardDuration",1,3),i->UnsClient.STATS.setOption("eventCardDuration",i)));
+                rows.add(noteRow("Event calendar","Loads the public event schedule from hysky.de while on SkyBlock.",
+                    "Reminders are independent of all other notification modules."));
+            }
+            case 24 -> {
+                rows.add(sliderRow("Reminder interval","Repeat while at least one Forge slot is ready.",
+                    UnsClient.STATS.option("forgeReminderDelay",1,30)+" min",
+                    (UnsClient.STATS.option("forgeReminderDelay",1,30)-1)/29f,
+                    t->UnsClient.STATS.setOption("forgeReminderDelay",1+Math.round(29*t))));
+                rows.add(choicesRow("Action","Add clickable actions to the chat reminder.",
+                    new String[]{"Warp to Forge","Call Fred","Both"},UnsClient.STATS.option("forgeReminderAction",0,3),
+                    i->UnsClient.STATS.setOption("forgeReminderAction",i)));
+                boolean busy=UnsClient.STATS.flag("forgeReminderBusy",false);
+                rows.add(toggleRow("Pause while busy","Skip reminders in Dungeons, Mineshafts, Kuudra, Dark Auction, Rift and Safari.",
+                    busy,()->UnsClient.STATS.setFlag("forgeReminderBusy",!busy)));
+            }
+            case 25 -> rows.add(choicesRow("Card duration","How long a new Fire Sale card stays visible.",
+                new String[]{"2 sec","3 sec","4 sec"},UnsClient.STATS.option("fireSaleCardDuration",1,3),
+                i->UnsClient.STATS.setOption("fireSaleCardDuration",i)));
+            case 27 -> {
+                float size=UnsClient.STATS.hudScale(10);
+                rows.add(sliderRow("Fuel warning size","Scale just the drill card from 100% to 300%.",
+                    Math.round(size*100)+"%",(size-1)/2,t->UnsClient.STATS.setHudScale(10,1+Math.round(t*200)/100f)));
+                rows.add(actionRow("Drill fuel card","Selecting a low drill warns once every 15 seconds.","Open HUD editor",false,this::openHudEditor));
+                for(int threshold:new int[]{75,50,25,10,5,0}) {
+                    int level=threshold;
+                    boolean warning=UnsClient.STATS.flag("fuelWarning"+level,true);
+                    rows.add(toggleRow(level+"% fuel remaining","Show a card when your drill reaches this fuel level.",
+                        warning,()->UnsClient.STATS.setFlag("fuelWarning"+level,!warning)));
+                }
+            }
+            case 31 -> {
+                rows.add(textListRow("sackNotificationItems","Item names",
+                    "Comma-separated item names to watch.","Glossy Gemstone",
+                    "Example: Glossy Gemstone, Enchanted Sugar Cane"));
+            }
+            case 33 -> {
+                boolean bazaar=UnsClient.STATS.flag("sackValueBazaar",false);
+                rows.add(toggleRow("Use Bazaar prices","Off by default; use NPC sell prices for Ironman.",bazaar,
+                    ()->UnsClient.STATS.setFlag("sackValueBazaar",!bazaar)));
+                boolean shortPrices=UnsClient.STATS.flag("sackValueShortPrices",false);
+                rows.add(toggleRow("Short prices","Show values like 3.2m and 750k.",shortPrices,
+                    ()->UnsClient.STATS.setFlag("sackValueShortPrices",!shortPrices)));
+                boolean hideZero=UnsClient.STATS.flag("sackValueHideZero",true);
+                rows.add(toggleRow("Hide items with no price","Keep the value panel focused on priced items.",hideZero,
+                    ()->UnsClient.STATS.setFlag("sackValueHideZero",!hideZero)));
+            }
+            case 32 -> {
+                rows.add(textListRow("completedCommissionText","Title text",
+                    "Text shown when a commission completes.","COMMISSION COMPLETE!",
+                    "Example: Commission Complete!"));
+                rows.add(colorRow("Title color","completedCommissionColor",1));
+                rows.add(choicesRow("Title scale","Scale from 100% to 300%.",
+                    new String[]{"100%","125%","150%","175%","200%","225%","250%","275%","300%"},
+                    UnsClient.STATS.option("completedCommissionScale",0,9),
+                    i->UnsClient.STATS.setOption("completedCommissionScale",i)));
+                boolean sound=UnsClient.STATS.flag("completedCommissionSound",false);
+                rows.add(toggleRow("Play sound","Play a sound when the completion title appears.",sound,
+                    ()->UnsClient.STATS.setFlag("completedCommissionSound",!sound)));
+                int soundType=UnsClient.STATS.option("completedCommissionSoundType",2,AbilityReady.SOUNDS.length);
+                rows.add(stepperRow("Sound","Choose and preview the completion sound.",AbilityReady.SOUNDS[soundType],
+                    ()->changeCommissionSound(soundType-1),()->changeCommissionSound(soundType+1),
+                    ()->AbilityReady.playSound(soundType)));
+            }
+            default -> rows.add(infoRow("Module settings","This module has no extra options."));
+        }
+        return rows;
+    }
+    private void resetConfig(int index) {
+        switch(index) {
+            case 37 -> {
+                for(var source:ItemSearchData.Source.values()) UnsClient.STATS.setFlag("itemSearch."+source.name(),true);
+                setItemSearchKey(InputConstants.UNKNOWN);
+            }
+            case 2 -> {
+                UnsClient.STATS.setFlag("commissionMarkerNames",false);
+                UnsClient.STATS.setFlag("waypointBox",true);
+                UnsClient.STATS.setOption("commissionMarkerColor",7);
+            }
+            case 3 -> {
+                UnsClient.STATS.setEmissariesOnlyDone(false);UnsClient.STATS.setFlag("emissaryClosest",false);
+                UnsClient.STATS.setFlag("waypointBox",true);
+                UnsClient.STATS.setOption("emissaryMarkerColor",7);
+            }
+            case 4 -> {
+                UnsClient.STATS.setFlag("fetchurNotification",false);
+                UnsClient.STATS.setOption("fetchurCardDuration",1);
+            }
+            case 5 -> {
+                UnsClient.STATS.setFlag("puzzlerNotification",false);
+                UnsClient.STATS.setOption("puzzlerCardDuration",1);
+            }
+            case 6 -> UnsClient.STATS.setOption("commissionHudColor",7);
+            case 7 -> UnsClient.STATS.setOption("powderHudColor",7);
+            case 9 -> UnsClient.STATS.setClickRate(10);
+            case 10 -> UnsClient.STATS.setFlag("blockWrong",true);
+            case 13 -> {UnsClient.STATS.setOption("healthColor",2);UnsClient.STATS.setOption("manaColor",4);}
+            case 14 -> UnsClient.STATS.setOption("raritySize",2);
+            case 15 -> {
+                UnsClient.STATS.setFlag("thirdPersonItem",false);
+                UnsClient.STATS.setFlag("thirdPersonCrosshair",false);
+            }
+            case 16 -> {
+                UnsClient.STATS.setOption("abilityColor",7);UnsClient.STATS.setOption("abilityDuration",1);
+                UnsClient.STATS.setOption("abilitySize",1);UnsClient.STATS.setOption("abilitySound",2);
+                UnsClient.STATS.setOption("abilityVolume",2);UnsClient.STATS.setFlag("abilityChat",true);
+                UnsClient.STATS.setFlag("abilityTitle",true);
+                UnsClient.STATS.setFlag("abilityCard",false);
+            }
+            case 17 -> {
+                endTextEdit();UnsClient.STATS.setTextOption("glowNames",EntityGlow.DEFAULT_NAMES);
+                UnsClient.STATS.setFlag("glowExact",false);UnsClient.STATS.setOption("entityColor",7);
+            }
+            case 18 -> UnsClient.STATS.setOption("freelookDistance",1);
+            case 20 -> {
+                endTextEdit();
+                SlayerLocations.clear(false);
+                slayerLocationsExpanded=false;
+                locationQuery="";
+                UnsClient.STATS.setTextOption("slayerCustomLocations","");
+                places=SlayerLocations.catalog(minecraft);
+                for(String[][] page:SLAYER_PAGES) for(String[] t:page)
+                    UnsClient.STATS.setFlag("slayer."+t[0],!SLAYER_OFF_BY_DEFAULT.contains(t[0]));
+                UnsClient.STATS.setOption("slayerHealThreshold",3);UnsClient.STATS.setOption("slayerColor",7);
+            }
+            case 21 -> {
+                endTextEdit();
+                UnsClient.STATS.setOption("dropMinimumRarity",0);UnsClient.STATS.setTextOption("dropIgnoreItems","");
+                UnsClient.STATS.setOption("dropDuration",1);UnsClient.STATS.setOption("dropSize",0);
+                UnsClient.STATS.setFlag("dropSound",true);UnsClient.STATS.setFlag("dropCard",true);
+            }
+            case 22 -> UnsClient.STATS.setOption("cooldownHudColor",7);
+            case 23 -> {
+                UnsClient.STATS.setFlag("eventReminderAtStart",false);
+                UnsClient.STATS.setFlag("eventReminder1Min",false);
+                UnsClient.STATS.setFlag("eventReminder5Min",true);
+                UnsClient.STATS.setFlag("eventReminder10Min",false);
+                for(var warning:DonExpressoTimer.WARNINGS) UnsClient.STATS.setFlag(warning.setting(),true);
+                UnsClient.STATS.setOption("eventCardDuration",1);
+            }
+            case 24 -> {UnsClient.STATS.setOption("forgeReminderDelay",1);UnsClient.STATS.setOption("forgeReminderAction",0);UnsClient.STATS.setFlag("forgeReminderBusy",false);}
+            case 25 -> UnsClient.STATS.setOption("fireSaleCardDuration",1);
+            case 27 -> {
+                UnsClient.STATS.setHudScale(10,1f);
+                for(int threshold:new int[]{75,50,25,10,5,0})
+                    UnsClient.STATS.setFlag("fuelWarning"+threshold,true);
+            }
+            case 31 -> {
+                UnsClient.STATS.setTextOption("sackNotificationItems","Glossy Gemstone");
+            }
+            case 34 -> {
+                endTextEdit();
+                partyEditor=-1;
+                PartyAssist.reset();
+                dScroll=dTarget=0;
+            }
+            case 33 -> {
+                UnsClient.STATS.setFlag("sackValue",true);
+                UnsClient.STATS.setFlag("sackValueBazaar",false);
+                UnsClient.STATS.setFlag("sackValueShortPrices",false);
+                UnsClient.STATS.setFlag("sackValueHideZero",true);
+            }
+            case 32 -> {
+                endTextEdit();
+                UnsClient.STATS.setTextOption("completedCommissionText","COMMISSION COMPLETE!");
+                UnsClient.STATS.setOption("completedCommissionColor",1);
+                UnsClient.STATS.setOption("completedCommissionScale",0);
+                UnsClient.STATS.setFlag("completedCommissionSound",false);
+                UnsClient.STATS.setOption("completedCommissionSoundType",2);
+            }
+        }
+    }
+    private void changeAbilityVolume(int direction) {
+        int value=UnsClient.STATS.option("abilityVolume",2,12);
+        UnsClient.STATS.setOption("abilityVolume",Math.max(0,Math.min(11,value+direction)));
+        AbilityReady.playSound(UnsClient.STATS.option("abilitySound",2,AbilityReady.SOUNDS.length));
+    }
+    private void changeAbilitySound(int index) {
+        int sound=Math.floorMod(index,AbilityReady.SOUNDS.length);
+        UnsClient.STATS.setOption("abilitySound",sound);
+        AbilityReady.playSound(sound);
+    }
+    private void changeCommissionSound(int index) {
+        int sound=Math.floorMod(index,AbilityReady.SOUNDS.length);
+        UnsClient.STATS.setOption("completedCommissionSoundType",sound);
+        AbilityReady.playSound(sound);
+    }
+    private void setFreelookKey(InputConstants.Key key) {
+        UnsClient.freelookKey.setKey(key);KeyMapping.resetMapping();minecraft.options.save();freelookBinding=false;revision++;
+    }
+    private void setAutoKey(InputConstants.Key key) {
+        UnsClient.autoClickKey.setKey(key);KeyMapping.resetMapping();minecraft.options.save();autoBinding=false;revision++;
+    }
+    private void setItemLockKey(InputConstants.Key key) {
+        ItemLock.key.setKey(key);KeyMapping.resetMapping();minecraft.options.save();itemLockBinding=false;revision++;
+    }
+    private void setItemSearchKey(InputConstants.Key key) {
+        UnsClient.itemSearchKey.setKey(key);KeyMapping.resetMapping();minecraft.options.save();itemSearchBinding=false;revision++;
+    }
+    private void beginTextEdit(String key,String fallback) {
+        textEditingKey=key;textDraft=UnsClient.STATS.textOption(key,fallback);
+        textEditing=true;textSelectAll=false;textCursor=textDraft.length();
+        minecraft.onTextInputFocusChange(this,true);revision++;
+    }
+    private void endTextEdit() {
+        if(textEditing) minecraft.onTextInputFocusChange(this,false);
+        textEditing=false;textSelectAll=false;textEditingKey="";
+    }
+    private int textVisibleStart() {
+        int start=Math.min(textCursor,textDraft.length());
+        while(start>0) {
+            int prev=textDraft.offsetByCodePoints(start,-1);
+            if(ui.width(textDraft.substring(prev,Math.min(textCursor,textDraft.length())),13.5f,false)>textInner-6) break;
+            start=prev;
+        }
+        return start;
+    }
+    private void insertText(String text) {
+        if(textSelectAll) {textDraft="";textCursor=0;textSelectAll=false;}
+        int room=Math.max(0,256-textDraft.length());
+        if(room==0) return;
+        if(text.length()>room) {
+            int end=room;
+            if(end>0 && end<text.length() && Character.isHighSurrogate(text.charAt(end-1))
+                && Character.isLowSurrogate(text.charAt(end))) end--;
+            text=text.substring(0,end);
+        }
+        textDraft=textDraft.substring(0,textCursor)+text+textDraft.substring(textCursor);
+        textCursor+=text.length();
+    }
+    private void applyTextEdit() {
+        if(textEditingKey.equals("locationSearch")) {endTextEdit();return;}
+        if(textEditingKey.startsWith("partyRule.")) {
+            PartyAssist.cancel();
+        }
+        UnsClient.STATS.setTextOption(textEditingKey,textDraft.strip());
+        if(textEditingKey.startsWith("partyRule.") && partyEditor>=0 && !PartyAssist.rule(partyEditor).valid())
+            UnsClient.STATS.setFlag(PartyAssist.key(partyEditor)+"enabled",false);
+        endTextEdit();
+    }
+
+    // =====================================================================================
+    // Input
+    // =====================================================================================
+    @Override public boolean mouseClicked(MouseButtonEvent event,boolean doubleClick) {
+        if(itemSearchBinding) {setItemSearchKey(InputConstants.Type.MOUSE.getOrCreate(event.button()));return true;}
+        if(freelookBinding) {setFreelookKey(InputConstants.Type.MOUSE.getOrCreate(event.button()));return true;}
+        if(autoBinding) {setAutoKey(InputConstants.Type.MOUSE.getOrCreate(event.button()));return true;}
+        if(itemLockBinding) {setItemLockKey(InputConstants.Type.MOUSE.getOrCreate(event.button()));return true;}
+        if(event.button()!=InputConstants.MOUSE_BUTTON_LEFT) return super.mouseClicked(event,doubleClick);
+        mx=(event.x()-panelX)/scale;my=(event.y()-panelY)/scale;ui.mx=mx;ui.my=my;
+        for(int i=ui.hits.size()-1;i>=0;i--) {
+            Ui.Hit hit=ui.hits.get(i);
+            if(hit.contains(mx,my)) {
+                searchClicked=false;binding=false;
+                hit.action().run();
+                if(!searchClicked) focusSearch(false);
+                forceRedraw=true;
+                return true;
+            }
+        }
+        focusSearch(false);binding=false;
+        return true;
+    }
+    @Override public boolean mouseDragged(MouseButtonEvent event,double dx,double dy) {
+        if(ui.drag!=null) {
+            mx=(event.x()-panelX)/scale;ui.mx=mx;
+            ui.dragTo(mx);forceRedraw=true;
+            return true;
+        }
+        return super.mouseDragged(event,dx,dy);
+    }
+    @Override public boolean mouseReleased(MouseButtonEvent event) {
+        if(ui.drag!=null) {ui.drag=null;ui.dragId="";UnsClient.STATS.save();forceRedraw=true;revision++;return true;}
+        return super.mouseReleased(event);
+    }
+    @Override public boolean mouseScrolled(double x,double y,double horizontal,double vertical) {
+        if(dialog==20 && slayerConfigPage==LOCATION_PAGE && slayerLocationsExpanded && vertical!=0) {
+            locationOffset=Math.clamp(locationOffset+(vertical>0?-4:4),0,locationMax);
+            revision++;
+            return true;
+        }
+        if(dialog>=0) {dTarget=Math.max(0,Math.min(dMax,dTarget-(float)vertical*56));return true;}
+        double lx=(x-panelX)/scale,ly=(y-panelY)/scale;
+        if(page==Page.PROFILE && placeRect[2]>0 && lx>=placeRect[0] && lx<placeRect[0]+placeRect[2]
+            && ly>=placeRect[1] && ly<placeRect[1]+placeRect[3]) {
+            int max=Math.max(0,UnsClient.STATS.locations().size()-6);
+            if(vertical!=0 && max>0) {placeScroll=Math.max(0,Math.min(max,placeScroll+(vertical>0?-1:1)));return true;}
+        }
+        targetScroll=Math.max(0,Math.min(maxScroll,targetScroll-(float)vertical*64));
+        return true;
+    }
+    @Override public boolean keyPressed(KeyEvent event) {
+        if(itemSearchBinding) {
+            if(event.key()==InputConstants.KEY_ESCAPE) itemSearchBinding=false;
+            else {
+                var key=event.key()==InputConstants.KEY_BACKSPACE || event.key()==InputConstants.KEY_DELETE
+                    ?InputConstants.UNKNOWN:InputConstants.getKey(event);
+                if(key==InputConstants.UNKNOWN || !minecraft.options.keyFullscreen.matches(key)) setItemSearchKey(key);
+            }
+            revision++;return true;
+        }
+        if(freelookBinding) {
+            if(event.key()==InputConstants.KEY_ESCAPE) freelookBinding=false;
+            else {
+                var key=event.key()==InputConstants.KEY_BACKSPACE || event.key()==InputConstants.KEY_DELETE
+                    ?InputConstants.UNKNOWN:InputConstants.getKey(event);
+                if(key==InputConstants.UNKNOWN || !minecraft.options.keyFullscreen.matches(key)) setFreelookKey(key);
+            }
+            revision++;return true;
+        }
+        if(textEditing) {
+            revision++;
+            if(event.key()==InputConstants.KEY_ESCAPE) {endTextEdit();return true;}
+            if(event.key()==InputConstants.KEY_RETURN) {applyTextEdit();UnsClient.STATS.save();return true;}
+            if(event.hasControlDown() && event.key()==InputConstants.KEY_A) {textSelectAll=true;return true;}
+            if(event.hasControlDown() && event.key()==InputConstants.KEY_C) {
+                if(textSelectAll) minecraft.keyboardHandler.setClipboard(textDraft);return true;
+            }
+            if(event.hasControlDown() && event.key()==InputConstants.KEY_V) {
+                insertText(minecraft.keyboardHandler.getClipboard().replaceAll("[\\p{Cntrl}]",""));return true;
+            }
+            int key=event.key();
+            if(key==InputConstants.KEY_LEFT || key==InputConstants.KEY_RIGHT || key==InputConstants.KEY_HOME || key==InputConstants.KEY_END) {
+                if(key==InputConstants.KEY_HOME) textCursor=0;
+                else if(key==InputConstants.KEY_END) textCursor=textDraft.length();
+                else if(key==InputConstants.KEY_LEFT) textCursor=textSelectAll?0:textCursor>0?textDraft.offsetByCodePoints(textCursor,-1):0;
+                else textCursor=textSelectAll?textDraft.length():
+                    textCursor<textDraft.length()?textDraft.offsetByCodePoints(textCursor,1):textDraft.length();
+                textSelectAll=false;return true;
+            }
+            if(key==InputConstants.KEY_BACKSPACE || key==InputConstants.KEY_DELETE) {
+                if(textSelectAll) {textDraft="";textCursor=0;textSelectAll=false;}
+                else if(key==InputConstants.KEY_BACKSPACE && textCursor>0) {
+                    int prev=textDraft.offsetByCodePoints(textCursor,-1);
+                    textDraft=textDraft.substring(0,prev)+textDraft.substring(textCursor);textCursor=prev;
+                } else if(key==InputConstants.KEY_DELETE && textCursor<textDraft.length()) {
+                    int next=textDraft.offsetByCodePoints(textCursor,1);
+                    textDraft=textDraft.substring(0,textCursor)+textDraft.substring(next);
+                }
+                return true;
+            }
+            return true;
+        }
+        if(autoBinding) {
+            if(event.key()==InputConstants.KEY_ESCAPE) autoBinding=false;
+            else {
+                var key=event.key()==InputConstants.KEY_BACKSPACE || event.key()==InputConstants.KEY_DELETE
+                    ?InputConstants.UNKNOWN:InputConstants.getKey(event);
+                if(key==InputConstants.UNKNOWN || !minecraft.options.keyFullscreen.matches(key)) setAutoKey(key);
+            }
+            revision++;return true;
+        }
+        if(itemLockBinding) {
+            if(event.key()==InputConstants.KEY_ESCAPE) itemLockBinding=false;
+            else {
+                var key=event.key()==InputConstants.KEY_BACKSPACE || event.key()==InputConstants.KEY_DELETE
+                    ?InputConstants.UNKNOWN:InputConstants.getKey(event);
+                if(key==InputConstants.UNKNOWN || !minecraft.options.keyFullscreen.matches(key)) setItemLockKey(key);
+            }
+            revision++;return true;
+        }
+        if(dialog>=0) {
+            if(event.key()==InputConstants.KEY_ESCAPE) closeDialog();
+            return true;
+        }
+        if(binding) {
+            binding=false;revision++;
+            if(event.key()!=InputConstants.KEY_ESCAPE) {
+                var key=event.key()==InputConstants.KEY_BACKSPACE || event.key()==InputConstants.KEY_DELETE
+                    ?InputConstants.UNKNOWN:InputConstants.getKey(event);
+                if(key!=InputConstants.UNKNOWN && minecraft.options.keyFullscreen.matches(key)) {
+                    bindNotice="That key controls fullscreen. Choose another key.";
+                    return true;
+                }
+                bindNotice="";
+                UnsClient.openKey.setKey(key);
+                KeyMapping.resetMapping();minecraft.options.save();
+            }
+            return true;
+        }
+        if(searchFocus) {
+            revision++;
+            if(event.key()==InputConstants.KEY_ESCAPE || event.key()==InputConstants.KEY_RETURN) {focusSearch(false);return true;}
+            if(event.key()==InputConstants.KEY_BACKSPACE && !query.isEmpty()) {
+                query=selectAll?"":query.substring(0,query.offsetByCodePoints(query.length(),-1));
+                selectAll=false;scroll=0;targetScroll=0;return true;
+            }
+            if(event.hasControlDown() && event.key()==InputConstants.KEY_A) {selectAll=true;return true;}
+            if(event.hasControlDown() && event.key()==InputConstants.KEY_V) {
+                String paste=minecraft.keyboardHandler.getClipboard().replaceAll("[\\p{Cntrl}]","");
+                query=(selectAll?"":query)+paste;
+                if(query.length()>80) query=query.substring(0,80);
+                selectAll=false;scroll=0;targetScroll=0;return true;
+            }
+            if(event.hasControlDown() && event.key()==InputConstants.KEY_C) {minecraft.keyboardHandler.setClipboard(query);return true;}
+            return true;
+        }
+        return super.keyPressed(event);
+    }
+    @Override public boolean charTyped(CharacterEvent event) {
+        if(textEditing && !Character.isISOControl(event.codepoint())) {
+            insertText(event.codepointAsString());revision++;return true;
+        }
+        if(searchFocus && query.length()<80 && !Character.isISOControl(event.codepoint())) {
+            if(selectAll) query="";
+            selectAll=false;query+=event.codepointAsString();scroll=0;targetScroll=0;revision++;return true;
+        }
+        return super.charTyped(event);
+    }
+    @Override public void removed() {
+        endTextEdit();focusSearch(false);surface.close();lastSignature="";lastDraw=0;super.removed();
+    }
+}

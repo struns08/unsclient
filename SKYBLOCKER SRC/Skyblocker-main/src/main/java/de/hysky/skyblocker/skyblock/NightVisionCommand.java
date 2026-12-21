@@ -1,0 +1,40 @@
+package de.hysky.skyblocker.skyblock;
+
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.context.CommandContext;
+
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
+import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
+import net.minecraft.commands.CommandBuildContext;
+import net.minecraft.network.chat.Component;
+
+import de.hysky.skyblocker.SkyblockerMod;
+import de.hysky.skyblocker.annotations.Init;
+import de.hysky.skyblocker.config.SkyblockerConfigManager;
+
+import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument;
+import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal;
+
+public class NightVisionCommand {
+
+	@Init
+	public static void init() {
+		ClientCommandRegistrationCallback.EVENT.register(NightVisionCommand::register);
+	}
+
+	private static void register(CommandDispatcher<FabricClientCommandSource> dispatcher, CommandBuildContext access) {
+		dispatcher.register(literal(SkyblockerMod.NAMESPACE)
+				.then(literal("nightVision")
+						.then(argument("strength", IntegerArgumentType.integer(0, 100))
+								.executes(context -> NightVisionCommand.writeStrength(context, IntegerArgumentType.getInteger(context, "strength"))))
+						.then(literal("off").executes(context -> NightVisionCommand.writeStrength(context, 0)))
+						.then(literal("full").executes(context -> NightVisionCommand.writeStrength(context, 100)))));
+	}
+
+	private static int writeStrength(CommandContext<FabricClientCommandSource> context, int strength) {
+		SkyblockerConfigManager.update(config -> config.uiAndVisuals.nightVisionStrength = strength);
+		context.getSource().sendFeedback(Component.translatable("skyblocker.nightVision.success", strength));
+		return 1;
+	}
+}

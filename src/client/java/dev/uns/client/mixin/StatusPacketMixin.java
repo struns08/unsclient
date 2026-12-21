@@ -1,0 +1,48 @@
+package dev.uns.client.mixin;
+
+import dev.uns.client.VisualFeatures;
+import dev.uns.client.MiningFeatures;
+import dev.uns.client.MetalDetectorSolver;
+import dev.uns.client.TreasureChestSolver;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
+import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
+import net.minecraft.network.protocol.game.ClientboundSoundPacket;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+/** Read server values on the client thread before the overlay can be changed or hidden. */
+@Mixin(ClientPacketListener.class)
+abstract class StatusPacketMixin {
+    @Inject(method="handleParticleEvent",at=@At("HEAD"))
+    private void uns$chestParticle(ClientboundLevelParticlesPacket packet,CallbackInfo ci) {
+        if(Minecraft.getInstance().isSameThread()) TreasureChestSolver.particle(packet);
+    }
+
+    @Inject(method="handleSoundEvent",at=@At("HEAD"))
+    private void uns$chestSound(ClientboundSoundPacket packet,CallbackInfo ci) {
+        if(Minecraft.getInstance().isSameThread()) TreasureChestSolver.sound(packet);
+    }
+
+    @Inject(method="setActionBarText", at=@At("HEAD"))
+    private void uns$readStatus(ClientboundSetActionBarTextPacket packet, CallbackInfo ci) {
+        if (Minecraft.getInstance().isSameThread()) {
+            VisualFeatures.actionBar(packet.text().getString());
+            MetalDetectorSolver.actionBar(packet.text().getString());
+        }
+    }
+
+    @Inject(method="handleSystemChat", at=@At("HEAD"))
+    private void uns$readOverlay(ClientboundSystemChatPacket packet, CallbackInfo ci) {
+        if (!Minecraft.getInstance().isSameThread()) return;
+        if (packet.overlay()) {
+            VisualFeatures.actionBar(packet.content().getString());
+            MetalDetectorSolver.actionBar(packet.content().getString());
+        }
+        else MiningFeatures.puzzlerChat(packet.content().getString());
+    }
+}

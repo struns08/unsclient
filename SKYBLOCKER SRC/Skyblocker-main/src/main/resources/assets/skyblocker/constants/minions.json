@@ -1,0 +1,85 @@
+{
+	"categories": {
+		"FARMING": [
+			"CACTUS",
+			"CARROT",
+			"COCOA",
+			"CHICKEN",
+			"COW",
+			"MELON",
+			"MUSHROOM",
+			"NETHER_WARTS",
+			"POTATO",
+			"PUMPKIN",
+			"CHICKEN",
+			"SHEEP",
+			"PIG",
+			"RABBIT",
+			"SUGAR_CANE",
+			"SUNFLOWER",
+			"WHEAT"
+		],
+		"MINING": [
+			"COAL",
+			"COBBLESTONE",
+			"COPPER",
+			"DIAMOND",
+			"EMERALD",
+			"ENDER_STONE",
+			"GLOWSTONE",
+			"GOLD",
+			"GRAVEL",
+			"HARD_STONE",
+			"ICE",
+			"IRON",
+			"LAPIS",
+			"MITHRIL",
+			"MYCELIUM",
+			"QUARTZ",
+			"OBSIDIAN",
+			"RED_SAND",
+			"REDSTONE",
+			"SAND",
+			"SNOW"
+		],
+		"COMBAT": [
+			"BLAZE",
+			"SKELETON",
+			"INFERNO",
+			"ENDERMAN",
+			"GHAST",
+			"CREEPER",
+			"MAGMA_CUBE",
+			"ZOMBIE",
+			"SLIME",
+			"SPIDER",
+			"CAVESPIDER",
+			"REVENANT",
+			"TARANTULA",
+			"SVEN",
+			"VOIDLING"
+		],
+		"FISHING": [
+			"CLAY",
+			"SQUID",
+			"LILY_PAD",
+			"PUFFERFISH",
+			"COD",
+			"SALMON",
+			"SPONGE",
+			"TROPICAL_FISH"
+		],
+		"FORAGING": [
+			"ACACIA",
+			"BIRCH",
+			"DARK_OAK",
+			"JUNGLE",
+			"OAK",
+			"SPRUCE",
+			"FLOWER"
+		],
+		"RIFT": [
+			"VAMPIRE"
+		]
+	}
+}

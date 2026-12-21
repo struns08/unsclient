@@ -1,0 +1,18 @@
+{
+	"required": true,
+	"package": "com.ihanuat.client.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"CameraMixin",
+		"EntityMixin",
+		"GameRendererMixin",
+		"InvokerMixin",
+		"MouseMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	},
+	"overwrites": {
+		"requireAnnotations": true
+	}
+}

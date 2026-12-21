@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "id": "skyblocker",
+  "version": "${version}",
+  "name": "Skyblocker",
+  "description": "Hypixel Skyblock Mod",
+  "authors": ["LifeIsAParadox/wohlhabend", "kevinthegreat1", "AzureAaron", "viciscat", "Emirlol", "olim88", "Alex33856"],
+  "contributors": ["xMrVizzy", "d3dx9", "ExternalTime", "Zailer43", "TacoMonkey", "KonaeAkira", "Fix3dll", "null2264",
+    "HyperSoop", "edgarogh", "TheColdPot", "Julienraptor01", "ADON15c", "catandA", "msg-programs", "lantice3720",
+    "Futuremappermydud", "koloiyolo", "Grayray75", "alexiayaa", "KhafraDev", "btwonion", "Kaluub",
+    "LegendaryLilac", "Ghost-3", "esteban4567890", "Fluboxer", "VeritasDL", "TheDearbear", "BigloBot", "f3shqt",
+    "UpFault", "Vricken", "IBeHunting", "nea89o", "GatienDoesStuff"],
+  "contact": {
+    "homepage": "https://hysky.de",
+    "sources": "https://github.com/SkyblockerMod/Skyblocker",
+    "issues": "https://github.com/SkyblockerMod/Skyblocker/issues"
+  },
+  "license": "LGPL-3.0-or-later",
+  "icon": "assets/skyblocker/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "de.hysky.skyblocker.SkyblockerMod"
+    ],
+    "modmenu": [
+      "de.hysky.skyblocker.compatibility.modmenu.ModMenuEntry"
+    ],
+	"rei_client": [
+	  "de.hysky.skyblocker.compatibility.rei.SkyblockerREIClientPlugin"
+	],
+	"rei_common": [
+	   "de.hysky.skyblocker.compatibility.rei.SkyblockerREICommonPlugin"
+	],
+    "jei_mod_plugin": [
+      "de.hysky.skyblocker.compatibility.jei.SkyblockerJEIPlugin"
+    ],
+		"skyblock-item-list": [
+			"de.hysky.skyblocker.compatibility.ItemListCompatibility"
+		],
+		"catharsis:imc/hidden_gui_elements": [
+			"de.hysky.skyblocker.compatibility.CatharsisCompatibility::hiddenGuiElements"
+		]
+  },
+  "mixins": [
+    "skyblocker.mixins.json"
+  ],
+  "accessWidener": "skyblocker.classtweaker",
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "fabric-api": ">=0.168.0+26.3",
+	"dandelion": ">=1.0.0-alpha.24+26.3",
+	"yet_another_config_lib_v3": ">=3.9.7+26.3",
+	"fabric-language-kotlin": "*",
+	"render-chest": ">=2.0.0+26.3",
+    "hm-api": ">=1.0.5+26.3",
+    "minecraft": "~26.3",
+    "java": ">=25"
+  },
+  "conflicts": {
+  },
+  "breaks": {
+    "forcecloseworldloadingscreen": "<=2.2.0",
+    "skyblockmod": "<=1.10.7",
+		"jei": [
+			"<29.14.0.43",
+			"<30.8.0.51 ^30"
+		],
+	"sodium": "<=0.8.7",
+	"betterblockentities": "<=1.3.8"
+  },
+  "custom": {
+    "modmenu": {
+      "links": {
+        "modmenu.discord": "https://discord.com/invite/aNNJHQykck",
+        "modmenu.modrinth": "https://modrinth.com/mod/skyblocker-liap",
+        "text.skyblocker.translate": "https://translate.hysky.de"
+      }
+    }
+  }
+}

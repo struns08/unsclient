@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "uns",
+  "version": "${version}",
+  "name": "Uns",
+  "description": "A client-side SkyBlock quality-of-life dashboard.",
+  "environment": "client",
+  "entrypoints": { "client": ["dev.uns.client.UnsClient"] },
+  "mixins": [{ "config": "uns.client.mixins.json", "environment": "client" }],
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "26.3",
+    "java": ">=25",
+    "fabric-api": "*",
+    "skyblock-api": "4.3.4",
+    "fabric-language-kotlin": ">=1.14.4+kotlin.2.5.0"
+  }
+}

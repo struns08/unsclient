@@ -1,0 +1,63 @@
+package de.hysky.skyblocker.utils;
+
+import java.time.Duration;
+
+import com.google.common.cache.CacheBuilder;
+import com.google.common.cache.CacheLoader;
+import com.google.common.cache.LoadingCache;
+import com.google.gson.JsonParser;
+import com.mojang.util.UndashedUuid;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.User;
+
+import de.hysky.skyblocker.utils.Http.ApiResponse;
+
+/*
+ * Contains only basic helpers for using Http APIs
+ */
+public class ApiUtils {
+	private static final Logger LOGGER = LoggerFactory.getLogger(ApiUtils.class);
+	/**
+	 * Similar to how the Auth Lib caches GameProfiles.
+	 */
+	private static final LoadingCache<String, String> NAME_2_UUID_CACHE = CacheBuilder.newBuilder()
+			.expireAfterWrite(Duration.ofMinutes(20L))
+			.build(new CacheLoader<>() {
+				@Override
+				public String load(String key) throws Exception {
+					return name2UuidInternal(key, 0);
+				}
+			});
+
+	/**
+	 * Multithreading is to be handled by the method caller
+	 */
+	public static String name2Uuid(String name) {
+		return NAME_2_UUID_CACHE.getUnchecked(name);
+	}
+
+	private static String name2UuidInternal(String name, int retries) {
+		User session = Minecraft.getInstance().getUser();
+
+		if (session.getName().equalsIgnoreCase(name)) {
+			return UndashedUuid.toString(session.getProfileId());
+		}
+
+		try (ApiResponse response = Http.sendName2UuidRequest(name)) {
+			if (response.ok()) {
+				return JsonParser.parseString(response.content()).getAsJsonObject().get("id").getAsString();
+			} else if (response.ratelimited() && retries < 3) {
+				Thread.sleep(800);
+
+				return name2UuidInternal(name, ++retries);
+			}
+		} catch (Exception e) {
+			LOGGER.error("[Skyblocker] Name to uuid lookup failed! Name: {}", name, e);
+		}
+
+		return "";
+	}
+}

@@ -1,0 +1,5 @@
+The bar background, fill, health and intelligence icon sprites and their
+nine-slice metadata under assets/uns/textures/gui/sprites/bars are adapted
+from Skyblocker, distributed under LGPL-3.0. See skyblocker-LGPL-3.0.txt.
+Source: Skyblocker/src/main/resources/assets/skyblocker/textures/gui/sprites/bars
+The Uns rendering and configuration integration is implemented separately.

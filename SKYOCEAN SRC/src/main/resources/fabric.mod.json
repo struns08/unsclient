@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "id": "skyocean",
+  "version": "${version}",
+  "name": "SkyOcean",
+  "description": "SkyOcean is a hypixel skyblock mod that aims to provide a better playing experience by integrating QOL elements in an unnoticeable way.",
+  "license": "Modified MIT",
+  "icon": "assets/skyocean/skyocean-big.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      {
+        "value": "me.owdding.skyocean.SkyOcean",
+        "adapter": "kotlin"
+      }
+    ],
+    "catharsis:imc/item_id": [
+      "me.owdding.skyocean.compat.CatharsisSupport::id"
+    ],
+    "catharsis:imc/disabled": [
+      "me.owdding.skyocean.compat.CatharsisSupport::disabled"
+    ],
+    "catharsis:imc/hidden_gui_elements": [
+      "me.owdding.skyocean.compat.CatharsisSupport::hiddenModElements"
+    ],
+    "skyocean:apply_text_replacements": [
+        {
+            "value": "me.owdding.skyocean.compat.TextReplacementCompat::replacer",
+            "adapter": "kotlin"
+        }
+    ]
+  },
+  "mixins": [
+    "skyocean.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.16.10",
+    "minecraft": "${minecraft_range}",
+    "fabric-api": ">=${fabric_api}",
+    "fabric-language-kotlin": ">=${fabric_lang_kotlin}",
+    "resourcefullib": ">=${rlib}",
+    "olympus": ">=${olympus}",
+    "skyblock-api": ">=${sbapi}",
+    "meowdding-lib": ">=${mlib}",
+    "resourcefulconfigkt": ">=${rconfigkt}",
+    "resourcefulconfig": ">=${rconfig}",
+    "placeholder-api": ">=${placeholder_api}"
+  },
+  "breaks": {
+    "clientspoofer": "*"
+  },
+  "accessWidener": "skyocean.accesswidener"
+}

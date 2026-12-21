@@ -1,0 +1,12 @@
+.github
+bin
+run
+.gitattributes
+LICENSE
+src/client/java/com/ihanuat
+src/main/java/com/ihanuat
+src/client/resources/ihanuat.client.mixins.json
+src/main/resources/ihanuat.mixins.json
+src/client/resources/assets/ihanuat
+src/main/resources/assets/ihanuat
+build

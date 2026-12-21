@@ -1,0 +1,173 @@
+package de.hysky.skyblocker.skyblock.crimson.kuudra;
+
+import java.io.BufferedReader;
+import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
+import java.util.function.Supplier;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
+import com.mojang.logging.LogUtils;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.JsonOps;
+import it.unimi.dsi.fastutil.objects.ObjectArrayList;
+import org.slf4j.Logger;
+
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.entity.monster.Giant;
+import net.minecraft.world.phys.AABB;
+
+import de.hysky.skyblocker.SkyblockerMod;
+import de.hysky.skyblocker.annotations.Init;
+import de.hysky.skyblocker.config.SkyblockerConfigManager;
+import de.hysky.skyblocker.config.configs.CrimsonIsleConfig;
+import de.hysky.skyblocker.utils.PosUtils;
+import de.hysky.skyblocker.utils.Utils;
+import de.hysky.skyblocker.utils.render.LevelRenderExtractionCallback;
+import de.hysky.skyblocker.utils.render.primitive.PrimitiveCollector;
+import de.hysky.skyblocker.utils.scheduler.Scheduler;
+import de.hysky.skyblocker.utils.waypoint.Waypoint;
+import de.hysky.skyblocker.utils.waypoint.Waypoint.Type;
+
+public class KuudraWaypoints {
+	private static final Logger LOGGER = LogUtils.getLogger();
+	private static final float[] SUPPLIES_COLOR = {255f / 255f, 0f, 0f};
+	private static final float[] PEARL_COLOR = {57f / 255f, 117f / 255f, 125f / 255f};
+	private static final float[] SAFE_SPOT_COLOR = {255f / 255f, 85f / 255f, 255f / 255f};
+	private static final Supplier<Type> SUPPLIES_AND_FUEL_TYPE = () -> SkyblockerConfigManager.get().crimsonIsle.kuudra.suppliesAndFuelWaypointType;
+	private static final ObjectArrayList<Waypoint> SAFE_SPOT_WAYPOINTS = new ObjectArrayList<>();
+	private static final ObjectArrayList<Waypoint> PEARL_WAYPOINTS = new ObjectArrayList<>();
+	private static final Function<float[], Codec<List<Waypoint>>> CODEC = cc -> PosUtils.ALT_BLOCK_POS_CODEC.xmap(
+			pos -> new Waypoint(pos, () -> Waypoint.Type.HIGHLIGHT, cc, false),
+			waypoint -> waypoint.pos)
+			.listOf();
+
+	//Use non final lists and swap them out to avoid ConcurrentModificationExceptions
+	private static ObjectArrayList<Waypoint> supplyWaypoints = ObjectArrayList.of();
+	private static ObjectArrayList<Waypoint> ballistaBuildWaypoints = ObjectArrayList.of();
+	private static ObjectArrayList<Waypoint> fuelWaypoints = ObjectArrayList.of();
+	private static boolean loaded;
+
+	@Init
+	public static void init() {
+		LevelRenderExtractionCallback.EVENT.register(KuudraWaypoints::extractRendering);
+		ClientLifecycleEvents.CLIENT_STARTED.register(KuudraWaypoints::load);
+		Scheduler.INSTANCE.scheduleCyclic(KuudraWaypoints::tick, 20);
+	}
+
+	private static void load(Minecraft client) {
+		CompletableFuture<Void> safeSpots = loadWaypoints(client, SkyblockerMod.id("crimson/kuudra/safe_spot_waypoints.json"), SAFE_SPOT_WAYPOINTS, SAFE_SPOT_COLOR);
+		CompletableFuture<Void> pearls = loadWaypoints(client, SkyblockerMod.id("crimson/kuudra/pearl_waypoints.json"), PEARL_WAYPOINTS, PEARL_COLOR);
+
+		CompletableFuture.allOf(safeSpots, pearls).whenComplete((_, _) -> loaded = true);
+	}
+
+	private static CompletableFuture<Void> loadWaypoints(Minecraft client, Identifier file, ObjectArrayList<Waypoint> list, float[] colorComponents) {
+		return CompletableFuture.supplyAsync(() -> {
+			try (BufferedReader reader = client.getResourceManager().openAsReader(file)) {
+				return CODEC.apply(colorComponents).parse(JsonOps.INSTANCE, getWaypoints(reader)).getOrThrow();
+			} catch (Exception e) {
+				LOGGER.error("[Skyblocker Kuudra Waypoints] Failed to load kuudra waypoints from: {}", file, e);
+
+				return List.<Waypoint>of();
+			}
+		}, SkyblockerMod.VIRTUAL_THREAD_EXECUTOR).thenAcceptAsync(list::addAll, client);
+	}
+
+	private static JsonElement getWaypoints(BufferedReader reader) {
+		return JsonParser.parseReader(reader).getAsJsonObject().getAsJsonArray("waypoints");
+	}
+
+	private static void tick() {
+		Minecraft client = Minecraft.getInstance();
+		CrimsonIsleConfig.Kuudra config = SkyblockerConfigManager.get().crimsonIsle.kuudra;
+
+		if (Utils.isInKuudra() && (config.supplyWaypoints || config.fuelWaypoints || config.ballistaBuildWaypoints) && client.player != null) {
+			AABB searchBox = client.player.getBoundingBox().inflate(500d);
+			ObjectArrayList<Waypoint> supplies = new ObjectArrayList<>();
+			ObjectArrayList<Waypoint> fuelCells = new ObjectArrayList<>();
+
+			if ((config.supplyWaypoints || config.fuelWaypoints) && client.level != null) {
+				List<Giant> giants = client.level.getEntitiesOfClass(Giant.class, searchBox, giant -> giant.getY() < 67);
+
+				for (Giant giant : giants) {
+					double yawOffset = giant.getYRot() + 115;
+
+					double x = giant.getX() + 4.5 * Math.cos((yawOffset) * Mth.DEG_TO_RAD);
+					double y = 75;
+					double z = giant.getZ() + 4.5 * Math.sin((yawOffset) * Mth.DEG_TO_RAD);
+
+					Waypoint waypoint = new Waypoint(BlockPos.containing(x, y, z), SUPPLIES_AND_FUEL_TYPE, SUPPLIES_COLOR, false);
+
+					if (Objects.requireNonNull(Kuudra.phase) == KuudraPhase.DPS) {
+						fuelCells.add(waypoint);
+					} else {
+						supplies.add(waypoint);
+					}
+				}
+			}
+
+			ObjectArrayList<Waypoint> ballistaBuildSpots = new ObjectArrayList<>();
+
+			if (config.ballistaBuildWaypoints && client.level != null) {
+				List<ArmorStand> armorStands = client.level.getEntitiesOfClass(ArmorStand.class, searchBox, ArmorStand::hasCustomName);
+
+				for (ArmorStand armorStand : armorStands) {
+					String name = armorStand.getName().getString();
+
+					if (config.ballistaBuildWaypoints && name.contains("SNEAK + PUNCH")) {
+						ballistaBuildSpots.add(new Waypoint(armorStand.blockPosition(), () -> Waypoint.Type.WAYPOINT, SUPPLIES_COLOR, false));
+					}
+				}
+			}
+
+			supplyWaypoints = supplies;
+			ballistaBuildWaypoints = ballistaBuildSpots;
+			fuelWaypoints = fuelCells;
+		}
+	}
+
+	private static void extractRendering(PrimitiveCollector collector) {
+		CrimsonIsleConfig.Kuudra config = SkyblockerConfigManager.get().crimsonIsle.kuudra;
+
+		if (Utils.isInKuudra() && loaded) {
+			if (config.supplyWaypoints) {
+				for (Waypoint waypoint : supplyWaypoints) {
+					waypoint.extractRendering(collector);
+				}
+			}
+
+			if (config.ballistaBuildWaypoints) {
+				for (Waypoint waypoint : ballistaBuildWaypoints) {
+					waypoint.extractRendering(collector);
+				}
+			}
+
+			if (config.fuelWaypoints) {
+				for (Waypoint waypoint : fuelWaypoints) {
+					waypoint.extractRendering(collector);
+				}
+			}
+
+			if (config.safeSpotWaypoints) {
+				for (Waypoint waypoint : SAFE_SPOT_WAYPOINTS) {
+					waypoint.extractRendering(collector);
+				}
+			}
+
+			//TODO maybe have "dynamic" waypoints that draw a line to the actual spot
+			if (config.pearlWaypoints) {
+				for (Waypoint waypoint : PEARL_WAYPOINTS) {
+					waypoint.extractRendering(collector);
+				}
+			}
+		}
+	}
+}

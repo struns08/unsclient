@@ -1,0 +1,61 @@
+package de.hysky.skyblocker.skyblock.events.greatspook;
+
+import java.util.List;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.network.chat.CommonComponents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.network.chat.contents.PlainTextContents;
+
+import de.hysky.skyblocker.annotations.Init;
+import de.hysky.skyblocker.config.SkyblockerConfigManager;
+import de.hysky.skyblocker.utils.Calculator;
+import de.hysky.skyblocker.utils.Constants;
+
+/**
+ * <p>A helper class for the Math Teachers that can spawn after killing Primal Fears in the Great Spook event.</p>
+ */
+public final class MathTeacherHelper {
+	private static final Logger LOGGER = LoggerFactory.getLogger(MathTeacherHelper.class);
+
+	@Init
+	public static void init() {
+		ClientReceiveMessageEvents.MODIFY_GAME.register(MathTeacherHelper::onMessage);
+	}
+
+	/**
+	 * Appends the result of the math expression to the message and a send in chat text that, well, sends the result in chat.
+	 */
+	public static Component onMessage(Component message, boolean overlay) {
+		if (overlay || !SkyblockerConfigManager.get().helpers.greatSpookEvent.enableMathTeacherHelper) return message;
+		List<Component> siblings = message.getSiblings();
+		if (message.getContents() != PlainTextContents.EMPTY || siblings.size() != 3) return message;
+		if (!siblings.getFirst().getString().equals("QUICK MATHS! ")) return message;
+
+		String expression = siblings.get(2).getString().replace('x', '*'); // Hypixel uses x for multiplication while our calculator uses *
+		try {
+			String result = "%.0f".formatted(Calculator.calculate(expression));
+
+			return message.copy()
+						.append(" = ")
+						.append(Component.literal(result)
+									.withStyle(ChatFormatting.AQUA))
+						.append(CommonComponents.SPACE)
+						.append(Component.translatable("text.skyblocker.clickToSend")
+									.withStyle(ChatFormatting.GREEN)
+									.withStyle(style ->
+											style.withClickEvent(new ClickEvent.RunCommand("/ac " + result))
+												.withHoverEvent(new HoverEvent.ShowText(Constants.PREFIX.get().append(Component.translatable("text.skyblocker.clickToSend.@Tooltip"))))
+									));
+		} catch (Exception e) {
+			LOGGER.error("[Skyblocker Math Teacher Helper] Failed to calculate math expression: {}", expression, e);
+			return message;
+		}
+	}
+}

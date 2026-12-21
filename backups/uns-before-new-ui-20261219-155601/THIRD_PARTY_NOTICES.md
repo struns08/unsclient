@@ -1,0 +1,19 @@
+# Skyblocker
+
+The commission landmark coordinates and Slayer behavior in Uns are adapted from
+Skyblocker, distributed under the GNU Lesser General Public License version 3.
+Upstream source is in `SKYBLOCKER SRC/Skyblocker-main` in this workspace.
+
+Relevant upstream files include `MiningLocationLabel.java`, `CommissionLabels.java`,
+`SlayerManager.java`, `SlayerType.java`, and the `skyblock/slayers` package.
+The adaptations in `CommissionMarkers.java` and `Slayers.java` are provided in source
+form. The upstream license is included in `licenses/Skyblocker-LGPL-3.0.txt`.
+
+# NotEnoughUpdates item repository
+
+The bundled item names, descriptions, and recipe data are derived from
+[NotEnoughUpdates-REPO](https://github.com/NotEnoughUpdates/NotEnoughUpdates-REPO),
+distributed under the MIT license. Its license is included in
+`licenses/NEU-REPO-MIT.txt`. The local conversion script is
+`tools/import-neu.mjs`. The browser uses the bundled snapshot and makes no
+network requests.

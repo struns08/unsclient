@@ -1,0 +1,62 @@
+package de.hysky.skyblocker.skyblock.tabhud.widget;
+
+import java.util.List;
+
+import net.minecraft.network.chat.MutableComponent;
+
+import de.hysky.skyblocker.skyblock.tabhud.widget.element.Element;
+import de.hysky.skyblocker.skyblock.tabhud.widget.element.TableElement;
+
+/**
+ * Generic widget that arranges rows of components in equal width columns.
+ * Implement {@link #buildRows()} to supply the table contents.
+ */
+public abstract class TableWidget extends ElementBasedWidget {
+
+	private final int columns;
+	private final int lineColor;
+	private final boolean drawLines;
+
+	protected TableWidget(MutableComponent title, int colorValue, int columns, int lineColor, boolean drawLines, Information information) {
+		super(title, colorValue, information);
+		this.columns = columns;
+		this.lineColor = lineColor;
+		this.drawLines = drawLines;
+	}
+
+	/**
+	 * Container class describing a single table row.
+	 */
+	public static class Row {
+		public final List<Element> cells;
+		public final int borderColor;
+
+		public Row(List<Element> cells, int borderColor) {
+			this.cells = cells;
+			this.borderColor = borderColor;
+		}
+	}
+
+	/**
+	 * Called every update to create the rows for the table.
+	 *
+	 * @return list of rows to render
+	 */
+	protected abstract List<Row> buildRows();
+
+	@Override
+	public void updateContent() {
+		List<Row> rows = buildRows();
+		TableElement table = new TableElement(columns, rows.size(), lineColor, drawLines);
+		for (int y = 0; y < rows.size(); y++) {
+			Row row = rows.get(y);
+			for (int x = 0; x < Math.min(columns, row.cells.size()); x++) {
+				table.addToCell(x, y, row.cells.get(x));
+			}
+			if (row.borderColor != 0) {
+				table.setRowBorder(y, row.borderColor);
+			}
+		}
+		addElement(table);
+	}
+}
