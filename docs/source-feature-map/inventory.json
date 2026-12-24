@@ -1,0 +1,62 @@
+[
+  {
+    "project": "UNS",
+    "files": 97,
+    "lines": 12736,
+    "path": "src"
+  },
+  {
+    "project": "SkyOcean",
+    "files": 516,
+    "lines": 39423,
+    "path": "SKYOCEAN SRC"
+  },
+  {
+    "project": "Skyblocker",
+    "files": 1390,
+    "lines": 132095,
+    "path": "SKYBLOCKER SRC/Skyblocker-main"
+  },
+  {
+    "project": "SkyHanni",
+    "files": 2509,
+    "lines": 252518,
+    "path": "SkyHanni-beta"
+  },
+  {
+    "project": "LEGIT",
+    "files": 44,
+    "lines": 2997,
+    "path": "LEGIT SRC"
+  },
+  {
+    "project": "IHAUNAT",
+    "files": 19,
+    "lines": 995,
+    "path": "IHAUNAT SRC"
+  },
+  {
+    "project": "UNS Updater",
+    "files": 2,
+    "lines": 640,
+    "path": "updater/src"
+  },
+  {
+    "project": "Discord relay",
+    "files": 2,
+    "lines": 320,
+    "path": "IRC"
+  },
+  {
+    "project": "UI experiment",
+    "files": 42,
+    "lines": 4195,
+    "path": "Uns-UI-Experiment/src"
+  },
+  {
+    "project": "UI design reference",
+    "files": 5,
+    "lines": 2273,
+    "path": "Nw ui"
+  }
+]

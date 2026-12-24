@@ -17,12 +17,14 @@ abstract class EntityFeaturesMixin {
     @Inject(method="isCurrentlyGlowing",at=@At("HEAD"),cancellable=true)
     private void uns$glow(CallbackInfoReturnable<Boolean> cir) {
         Entity entity=(Entity)(Object)this;
+        if(dev.uns.client.PlayerGlow.matches(entity)) {cir.setReturnValue(true);return;}
         int color=Slayers.glowColor(entity);
         if((color!=0 && EntityGlow.visibleToCamera(entity)) || EntityGlow.matches(entity)) cir.setReturnValue(true);
     }
     @Inject(method="getTeamColor",at=@At("HEAD"),cancellable=true)
     private void uns$glowColor(CallbackInfoReturnable<Integer> cir) {
         Entity entity=(Entity)(Object)this;
+        if(dev.uns.client.PlayerGlow.matches(entity)) {cir.setReturnValue(dev.uns.client.PlayerGlow.color(entity));return;}
         int color=Slayers.glowColor(entity);
         if(color!=0 && EntityGlow.visibleToCamera(entity)) cir.setReturnValue(color);
         else if(EntityGlow.matches(entity)) cir.setReturnValue(EntityGlow.color());

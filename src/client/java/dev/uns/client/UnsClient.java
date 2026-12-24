@@ -18,7 +18,7 @@ import java.time.LocalDate;
 import java.util.*;
 
 public final class UnsClient implements ClientModInitializer {
-    public static KeyMapping openKey, autoClickKey, freelookKey, itemSearchKey;
+    public static KeyMapping openKey, autoClickKey, freelookKey, itemSearchKey, zoomKey, chatPeekKey;
     public static final Stats STATS = new Stats();
     private static boolean openRequested;
     private static boolean itemSearchRequested;
@@ -30,15 +30,25 @@ public final class UnsClient implements ClientModInitializer {
 
     @Override public void onInitializeClient() {
         tech.thatgravyboat.skyblockapi.api.SkyBlockAPI.getEventBus().register(new StatusUpdates());
+        net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback.EVENT.register(
+            (stack,context,flag,lines)->DrillLoreCleanup.modify(stack,lines));
+        net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback.EVENT.register(
+            (stack,context,flag,lines)->EnchantDescriptionHider.modify(stack,lines));
+        net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback.EVENT.register(
+            (stack,context,flag,lines)->HotmHelper.tooltip(stack,lines));
         SackValueHud.init();
+        CraftHelper.init();
         ItemSearchChests.init();
+        InventoryTerminalButton.init();
         TreasureChestSolver.init();
+        ForgeAlerts.init();
         var category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("uns", "general"));
         openKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.uns.open_gui", InputConstants.UNKNOWN.getValue(), category));
         autoClickKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.uns.auto_click", InputConstants.UNKNOWN.getValue(), category));
         freelookKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.uns.freelook", InputConstants.UNKNOWN.getValue(), category));
         itemSearchKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.uns.item_search", InputConstants.UNKNOWN.getValue(), category));
-        ItemLock.init();
+        zoomKey=KeyMappingHelper.registerKeyMapping(new KeyMapping("key.uns.zoom",InputConstants.KEY_C,category));
+        chatPeekKey=KeyMappingHelper.registerKeyMapping(new KeyMapping("key.uns.chat_peek",InputConstants.UNKNOWN.getValue(),category));
         STATS.load();
         STATS.starts++;
         STATS.save();
@@ -54,9 +64,18 @@ public final class UnsClient implements ClientModInitializer {
                 LOGGER.info("/uns requested");
                 return 1;
             });
+            var itemSearch=ClientCommands.literal("me").executes(context->{requestItemSearch();return 1;});
             var slayers=ClientCommands.literal("slayers");
+            root.then(ClientCommands.literal("glow").executes(context->PlayerGlow.list())
+                .then(ClientCommands.literal("add").then(ClientCommands.argument("name",com.mojang.brigadier.arguments.StringArgumentType.word())
+                    .suggests((context,builder)->net.minecraft.commands.SharedSuggestionProvider.suggest(
+                        Minecraft.getInstance().getConnection()==null?java.util.List.<String>of():Minecraft.getInstance().getConnection().getOnlinePlayers().stream().map(p->p.getProfile().name()).toList(),builder))
+                    .executes(context->PlayerGlow.add(context.getArgument("name",String.class)))))
+                .then(ClientCommands.literal("remove").then(ClientCommands.argument("name",com.mojang.brigadier.arguments.StringArgumentType.word())
+                    .suggests((context,builder)->net.minecraft.commands.SharedSuggestionProvider.suggest(PlayerGlow.names(),builder))
+                    .executes(context->PlayerGlow.remove(context.getArgument("name",String.class))))));
             var items=ClientCommands.literal("items").executes(context->{
-                if(STATS.flag("itemSearch",true)) itemSearchRequested=true;
+                requestItemSearch();
                 return 1;
             });
             for(String name:new String[]{"revenant","tarantula","sven","voidgloom","demonlord","vampire"})
@@ -83,17 +102,24 @@ public final class UnsClient implements ClientModInitializer {
                     context.getSource().sendFeedback(Component.literal(text+" <--- You larped this"));
                     return 1;
                 }));
+            larp.then(ClientCommands.literal("forge").executes(context->ForgeTimerHud.sendList()));
+            root.then(ClientCommands.literal("forge").executes(context->ForgeTimerHud.sendList()));
             dispatcher.register(larp);
-            dispatcher.register(root.then(slayers).then(update).then(version).then(larp).then(items));
+            dispatcher.register(ClientCommands.literal("i").executes(context->{requestItemSearch();return 1;}));
+            var ignore=ClientCommands.literal("ignore").then(ClientCommands.literal("forge")
+                .executes(context->ForgeAlerts.ignoreWarning()));
+            dispatcher.register(root.then(slayers).then(update).then(version).then(larp).then(items).then(itemSearch).then(ignore));
         });
         ClientPlayConnectionEvents.JOIN.register((handler,sender,client)->{
-            ForgeAlerts.reset();
+            QuickFish.reset(client);
+            ForgeAlerts.connectionChanged();
             joinCheckPending=true;
             disconnectedAt=0;
         });
         ClientPlayConnectionEvents.DISCONNECT.register((handler,client)->{
+            QuickFish.reset(client);
             PartyAssist.cancel();
-            ForgeAlerts.reset();
+            ForgeAlerts.connectionChanged();
             joinCheckPending=false;
             if(hypixelJoinAnnounced) disconnectedAt=System.currentTimeMillis();
         });
@@ -136,9 +162,9 @@ public final class UnsClient implements ClientModInitializer {
                 if(client.player!=null && SkyblockContext.onSkyblock(client)) client.gui.setScreen(new ItemSearchScreen(null));
             }
             STATS.tick(client);
+            DungeonTools.tick();
             ItemSearchChests.tick(client);
             PartyAssist.tick(client);
-            ItemLock.tick(client);
             SkillTracker.tick();
             VisualFeatures.tick(client);
             AbilityCooldownHud.tick(client);
@@ -151,17 +177,23 @@ public final class UnsClient implements ClientModInitializer {
             CommissionMarkers.tick(client);
             MiningFeatures.tick(client);
             MetalDetectorSolver.tick(client);
+            PetDisplay.tick(client);
+            ProfitTracker.tick(client);
+            QuickFish.tick(client);
             TreasureChestSolver.tick(client);
             CrystalSharing.tick(client);
             AutoClicker.tick(client);
             Freelook.tick();
+            Zoom.tick();
         });
         net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.GAME.register(
             (message,overlay) -> {
                 if(!overlay) PartyAssist.gameMessage(message.getString());
                 if(ActualGameChat.isPlayerMessage(message.getString())) return;
+                if(!overlay) SupercraftSackGrab.chat(message.getString());
+                if(!overlay) SecretStuff.chat(message.getString());
                 if(!overlay) SackNotifications.chat(message);
-                AbilityCooldownHud.chat(message.getString());
+                if(!overlay) AbilityCooldownHud.chat(message.getString());
                 if(overlay) {SkillTracker.actionBar(message.getString());Slayers.actionBar(message.getString());}
                 else {MiningFeatures.chat(message.getString());MetalDetectorSolver.chat(message.getString());TreasureChestSolver.chat(message.getString());Slayers.chat(message.getString());DropAlerts.chat(message,false);CommissionMarkers.chat(message.getString());}
                 if(!overlay && Slayers.isMiniBossChat(message) && Minecraft.getInstance().player!=null)
@@ -172,7 +204,7 @@ public final class UnsClient implements ClientModInitializer {
             boolean allowed=Slayers.allowChat(message,overlay);
             if(allowed && !ActualGameChat.isPlayerMessage(message.getString())) {
                 ActualGameChat.record(message.getString());
-                AbilityReady.chat(message.getString());
+                if(!overlay) AbilityReady.chat(message.getString());
             }
             if(!overlay && allowed && Slayers.isMiniBossChat(message) && Minecraft.getInstance().player!=null)
                 Minecraft.getInstance().player.sendSystemMessage(ChatMessages.divider());
@@ -194,9 +226,6 @@ public final class UnsClient implements ClientModInitializer {
         net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.attachElementAfter(
             net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements.HOTBAR,
             Identifier.fromNamespaceAndPath("uns","status_bars"),VisualFeatures::renderBars);
-        net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.attachElementAfter(
-            net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements.HOTBAR,
-            Identifier.fromNamespaceAndPath("uns","item_lock_marks"),ItemLock::renderHotbar);
         net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
             Identifier.fromNamespaceAndPath("uns","commission_markers"),CommissionMarkers::render);
         net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
@@ -221,9 +250,25 @@ public final class UnsClient implements ClientModInitializer {
             Identifier.fromNamespaceAndPath("uns","fishing_timer"),FishingTimer::render);
         net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
             Identifier.fromNamespaceAndPath("uns","treasure_chest_solver"),TreasureChestSolver::render);
+        net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
+            Identifier.fromNamespaceAndPath("uns","pet_display"),PetDisplay::render);
+        net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
+            Identifier.fromNamespaceAndPath("uns","custom_profit_tracker"),ProfitTracker::render);
+        net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
+            Identifier.fromNamespaceAndPath("uns","quick_fish"),QuickFish::render);
+        net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
+            Identifier.fromNamespaceAndPath("uns","forge_data_warning"),ForgeAlerts::renderWarning);
+        net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
+            Identifier.fromNamespaceAndPath("uns","forge_timer"),ForgeTimerHud::render);
+        net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
+            Identifier.fromNamespaceAndPath("uns","forge_notifications"),ForgeNotifications::render);
         Runtime.getRuntime().addShutdownHook(new Thread(()->{
             STATS.save();SkillTracker.saveDebug();
         },"Uns settings save"));
+    }
+
+    private static void requestItemSearch() {
+        if(STATS.flag("itemSearch",true)) itemSearchRequested=true;
     }
 
     static boolean isHypixelAddress(String address) {
@@ -241,7 +286,7 @@ public final class UnsClient implements ClientModInitializer {
         private final Path file = net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("uns.properties");
         private final Properties data = new Properties();
         public long starts, seconds;
-        public boolean trackPlaytime = true, trackLocations = true;
+        public boolean trackLocations = true;
         public boolean commissionMarkers;
         public boolean autoClickEnabled() { return Boolean.parseBoolean(data.getProperty("autoClickEnabled","false")); }
         public boolean flag(String key,boolean fallback) { return Boolean.parseBoolean(data.getProperty("visual."+key,""+fallback)); }
@@ -288,7 +333,7 @@ public final class UnsClient implements ClientModInitializer {
         }
         public void setHudScale(int index,float scale) { data.setProperty("hudScale."+index,""+clampHudScale(index,scale)); }
         public void resetHudPositions() {
-            resetHudPositions(0,12);
+            resetHudPositions(0,14);
         }
         public void resetHudPositions(int first,int end) {
             for(int i=first;i<end;i++) {data.remove("hudPos."+i+".x");data.remove("hudPos."+i+".y");data.remove("hudAnchor."+i);data.remove("hudScale."+i);}
@@ -369,7 +414,7 @@ public final class UnsClient implements ClientModInitializer {
                 data.setProperty("visual.slayerHudScaleV1","true");
             }
             starts = number("starts"); seconds = number("seconds");
-            trackPlaytime = Boolean.parseBoolean(data.getProperty("trackPlaytime", "true"));
+            data.remove("trackPlaytime");
             trackLocations = Boolean.parseBoolean(data.getProperty("trackLocations", "true"));
             commissionMarkers = Boolean.parseBoolean(data.getProperty("commissionMarkers", "false"));
         }
@@ -380,7 +425,6 @@ public final class UnsClient implements ClientModInitializer {
         public synchronized void save() {
             data.setProperty("starts", Long.toString(starts));
             data.setProperty("seconds", Long.toString(seconds));
-            data.setProperty("trackPlaytime", Boolean.toString(trackPlaytime));
             data.setProperty("trackLocations", Boolean.toString(trackLocations));
             data.setProperty("commissionMarkers", Boolean.toString(commissionMarkers));
             try {
@@ -403,7 +447,7 @@ public final class UnsClient implements ClientModInitializer {
             long elapsed = Math.min(now - lastTick, 5_000_000_000L);
             lastTick = now;
             boolean playing=client.level!=null && client.player!=null;
-            if (!playing || (!trackPlaytime && !trackLocations)) {
+            if (!playing) {
                 if(inWorld && dirtySeconds>0) { save(); dirtySeconds=0; }
                 inWorld=playing; pending=0; return;
             }
@@ -411,11 +455,9 @@ public final class UnsClient implements ClientModInitializer {
             pending += elapsed;
             while(pending>=1_000_000_000L) {
                 pending-=1_000_000_000L;
-                if (trackPlaytime) {
-                    seconds++;
-                    String day = "day." + LocalDate.now();
-                    data.setProperty(day, Long.toString(number(day) + 1));
-                }
+                seconds++;
+                String day = "day." + LocalDate.now();
+                data.setProperty(day, Long.toString(number(day) + 1));
                 if (trackLocations) {
                     String place=SkyblockContext.area(client);
                     if(!place.isEmpty()) {

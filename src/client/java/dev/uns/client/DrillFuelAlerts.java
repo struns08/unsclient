@@ -5,10 +5,11 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.world.item.ItemStack;
 
 /** Watches the held drill's lore and emits cards when configured fuel thresholds are crossed. */
-final class DrillFuelAlerts {
+public final class DrillFuelAlerts {
     private static final int[] THRESHOLDS={0,5,10,25,50,75};
     private static final long SWITCH_COOLDOWN_NS=15_000_000_000L;
     private static long nextSwitchWarning;
@@ -74,10 +75,31 @@ final class DrillFuelAlerts {
             ? (reading.current()*100L/reading.capacity())+"% fuel remaining"
             : "Fuel reached "+threshold+"%.";
         NotificationHud.showFuel("DRILL FUEL",detail,stack,3000);
+        if(UnsClient.STATS.flag("drillFuelSound",true)) AlertSound.play("drillFuelSoundVolume");
     }
 
     private static boolean enabled(int threshold) {
         return UnsClient.STATS.flag("fuelWarning"+threshold,true);
+    }
+
+    /** Null keeps vanilla durability/count rendering, empty text hides the number. */
+    public static String itemDecoration(ItemStack stack) {
+        if(!UnsClient.STATS.flag("hotmHelper",false)||inSackMenu()) return null;
+        int mode=UnsClient.STATS.option("drillFuelItemDisplay",0,3);
+        if(mode==0) return null;
+        Reading reading=readFuel(stack);
+        if(reading==null) return null;
+        return mode==1?Math.round(reading.current()*100f/reading.capacity())+"%":"";
+    }
+
+    public static boolean hideDurabilityBar(ItemStack stack) {
+        return UnsClient.STATS.flag("hotmHelper",false)
+            && !inSackMenu()&&UnsClient.STATS.option("drillFuelItemDisplay",0,3)!=0&&readFuel(stack)!=null;
+    }
+
+    private static boolean inSackMenu() {
+        Screen screen=Minecraft.getInstance().gui.screen();
+        return screen!=null&&screen.getTitle().getString().toLowerCase(Locale.ROOT).contains("sack");
     }
 
     private static Reading readFuel(ItemStack stack) {

@@ -31,6 +31,7 @@ final class HudLayout {
             }
             if(index==5) return new Bounds((screenW-w)/2,Math.max(MARGIN,screenH-56-h),w,h);
             if(index==6) return new Bounds(Math.max(MARGIN,screenW-w-MARGIN),Math.max(MARGIN,screenH-h-MARGIN),w,h);
+            if(index==16) return new Bounds(Math.max(MARGIN,screenW-w-MARGIN),Math.max(MARGIN,(screenH-h)/2),w,h);
             if(index==10) {
                 int cards=HudLayout.bounds(6,screenW,screenH,DropAlerts.previewWidth(),DropAlerts.previewHeight()).height();
                 return new Bounds(screenW-w-MARGIN,Math.max(MARGIN,screenH-h-cards-2*MARGIN),w,h);

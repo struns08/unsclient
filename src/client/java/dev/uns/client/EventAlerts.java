@@ -40,6 +40,24 @@ final class EventAlerts {
 
     private EventAlerts() {}
 
+    static List<String> choices() {
+        var names=new java.util.TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
+        names.addAll(List.of("Dark Auction","Fishing Festival","Bonus Fishing Festival","Mining Fiesta","Bonus Mining Fiesta",
+            "Jacob's Farming Contest","New Year Celebration","Election Over!","Election Booth Opens","Mayor Jerry",
+            "Spooky Festival","Season of Jerry","Jerry's Workshop Opens","Cult of the Fallen Star","Traveling Zoo","Don Expresso"));
+        for(var event:events) names.add(event.name());
+        return List.copyOf(names);
+    }
+    static String selectionKey(String name) {
+        return "eventSelected."+name.toLowerCase(Locale.ROOT).replace('’','\'').replaceAll("[^a-z0-9]+","_").replaceAll("_$","");
+    }
+    static boolean selected(String name) {return UnsClient.STATS.flag(selectionKey(name),UnsClient.STATS.flag("eventSelectionDefault",true));}
+    static void selectAll(boolean enabled) {
+        UnsClient.STATS.setFlag("eventSelectionDefault",enabled);
+        for(String name:choices()) UnsClient.STATS.setFlag(selectionKey(name),enabled);
+        UnsClient.STATS.save();
+    }
+
     static void tick(Minecraft client) {
         long now=System.currentTimeMillis()/1000;
         if(client.player==null || !SkyblockContext.onSkyblock(client)
@@ -51,6 +69,7 @@ final class EventAlerts {
         refreshIfNeeded(now);
         int cardDuration=(UnsClient.STATS.option("eventCardDuration",1,3)+2)*1000;
         for(ScheduledEvent event:events) {
+            if(!selected(event.name())) continue;
             if(event.start()+event.duration()<now) continue;
             for(Reminder reminder:REMINDERS) {
                 if(!UnsClient.STATS.flag(reminder.setting(),reminder.minutes()==5)) continue;
@@ -73,9 +92,10 @@ final class EventAlerts {
             int seconds=DonExpressoTimer.seconds(bar.getName().getString());
             if(seconds<0) continue;
             var warning=DON_EXPRESSO.observe(seconds,now/1_000_000_000L);
-            if(warning!=null && UnsClient.STATS.flag(warning.setting(),true)) {
+            if(warning!=null && selected("Don Expresso") && UnsClient.STATS.flag(warning.setting(),true)) {
                 NotificationHud.show("DON EXPRESSO LEAVING","Don Expresso leaves in "+warning.label(),
                     new ItemStack(Items.CLOCK),(UnsClient.STATS.option("eventCardDuration",1,3)+2)*1000);
+                if(UnsClient.STATS.flag("donExpressoSound",true)) AlertSound.play("donExpressoSoundVolume");
             }
             return;
         }

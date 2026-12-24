@@ -10,9 +10,9 @@ import java.util.Arrays;
 /** Drag previews in the same GUI coordinate space used by the live HUD. */
 final class HudEditorScreen extends Screen {
     private static final float BAR_W=860,BAR_H=76;
-    private static final String[] NAMES={"Commissions","Powder","Minimap","Health bar","Mana bar","Ability cooldowns","Notification cards","Slayer HUD","Slayer boss health","Sack Value","Drill fuel","Fishing timer"};
+    private static final String[] NAMES={"Commissions","Powder","Minimap","Health bar","Mana bar","Ability cooldowns","Notification cards","Slayer HUD","Slayer boss health","Sack Value","Drill fuel","Fishing timer","Pet Display","Custom Profit Tracker","Quick Fish","Crafting Helper","Event notifications","Forge Timer"};
     private static final int SACK=9;
-    private static final String[] TABS={"Game HUD","Sack Value"};
+    private static final String[] TABS={"Game HUD","Inventory HUD"};
     private boolean editingSack;
     private final UnsScreen previous;
     private final DashboardTexture chrome=new DashboardTexture("hud_editor_controls");
@@ -35,6 +35,8 @@ final class HudEditorScreen extends Screen {
 
     private static int handleSize(int i) { return i>=3?6:12; }
     private HudLayout.Bounds boundsFor(int i) {
+        if(i==17) return ForgeTimerHud.bounds(width,height);
+        if(i==16) return NotificationHud.eventBounds(width,height);
         if(i==5) return HudLayout.bounds(i,width,height,AbilityCooldownHud.WIDTH,AbilityCooldownHud.previewHeight());
         if(i==6) return HudLayout.bounds(i,width,height,DropAlerts.previewWidth(),DropAlerts.previewHeight());
         if(i==7) return Slayers.hudBounds(width,height);
@@ -42,6 +44,10 @@ final class HudEditorScreen extends Screen {
         if(i==SACK) return SackValueHud.previewBounds(width,height);
         if(i==10) return NotificationHud.fuelBounds(width,height);
         if(i==11) return FishingTimer.bounds(width,height);
+        if(i==12) return PetDisplay.bounds(width,height);
+        if(i==13) return ProfitTracker.bounds(width,height);
+        if(i==14) return QuickFish.bounds(width,height);
+        if(i==15) return CraftHelper.bounds(width,height);
         if(i>=3) return HudLayout.bounds(i,width,height,91,15);
         var panel=MiningFeatures.previewPanel(i);
         return HudLayout.bounds(i,width,height,panel.width(),panel.height());
@@ -63,7 +69,7 @@ final class HudEditorScreen extends Screen {
 
         hovered=-1;
         for(int i=NAMES.length-1;i>=0;i--) {
-            if(editingSack!=(i==SACK)) {bounds[i]=null;continue;}
+            if(editingSack!=(i==SACK || i==15) || !enabled(i)) {bounds[i]=null;continue;}
             bounds[i]=boundsFor(i);
             if(hovered<0 && bounds[i].contains(mouseX,mouseY)) hovered=i;
         }
@@ -79,6 +85,12 @@ final class HudEditorScreen extends Screen {
             else if(i==9) SackValueHud.renderPreview(g,b);
             else if(i==10) NotificationHud.renderFuelPreview(g,b);
             else if(i==11) FishingTimer.renderPreview(g,b);
+            else if(i==12) PetDisplay.renderPreview(g,b);
+            else if(i==13) ProfitTracker.renderPreview(g,b);
+            else if(i==14) QuickFish.renderPreview(g,b);
+            else if(i==15) CraftHelper.renderPreview(g,b);
+            else if(i==16) NotificationHud.renderEventPreview(g,b);
+            else if(i==17) ForgeTimerHud.renderPreview(g,b);
             else if(i>=3) VisualFeatures.drawStatus(g,b,i,true);
             else MiningFeatures.previewPanel(i).drawAt(g,b);
             int line=active?0xff000000|(accent&0xffffff):pick?0xaa000000|(accent&0xffffff):0x44ffffff;
@@ -107,6 +119,30 @@ final class HudEditorScreen extends Screen {
         dragging=hovered=selected=guideX=guideY=-1;
         resizing=false;
         Arrays.fill(bounds,null);
+    }
+
+    private boolean enabled(int index) {
+        var stats=UnsClient.STATS;
+        return switch(index) {
+            case 0 -> stats.extra(3);
+            case 1 -> stats.extra(4);
+            case 2 -> stats.extra(5);
+            case 3,4 -> stats.flag("bars",false);
+            case 5 -> stats.flag("abilityCooldownHud",false);
+            case 6 -> stats.flag("dropAlerts",false) && stats.flag("dropCard",true);
+            case 7 -> stats.flag("slayer",false) && stats.flag("slayer.hud",true);
+            case 8 -> stats.flag("slayer",false) && stats.flag("slayer.bossBar",true);
+            case 9 -> stats.flag("sackValue",true);
+            case 10 -> stats.flag("fuelNotifications",false);
+            case 11 -> stats.flag("fishingTimer",false);
+            case 12 -> stats.flag("petDisplay",false);
+            case 13 -> stats.flag("profitTracker",false);
+            case 14 -> stats.flag("quickFish",false) && QuickFish.hudStyle()!=2;
+            case 15 -> CraftHelper.enabled();
+            case 16 -> stats.flag("eventAlerts",false);
+            case 17 -> stats.flag("forgeTimerHud",false);
+            default -> false;
+        };
     }
 
     private void drawToolbar(GuiGraphicsExtractor g,int mouseX,int mouseY) {
@@ -141,7 +177,7 @@ final class HudEditorScreen extends Screen {
         ui.button("reset",right-doneW-8-resetW,20,resetW,36,"Reset",Ui.Kind.SECONDARY,false,
             ()->{
                 for(int i=0;i<NAMES.length;i++)
-                    if(editingSack==(i==SACK)) UnsClient.STATS.resetHudPositions(i,i+1);
+                    if(editingSack==(i==SACK || i==15) && enabled(i)) UnsClient.STATS.resetHudPositions(i,i+1);
                 UnsClient.STATS.save();
             });
         ui.button("done",right-doneW,20,doneW,36,"Done",Ui.Kind.PRIMARY,false,this::onClose);
@@ -211,6 +247,7 @@ final class HudEditorScreen extends Screen {
     @Override public void removed() {
         if(dragging>=0) UnsClient.STATS.save();
         chrome.close();MiningFeatures.closePreviews();AbilityCooldownHud.closePreview();DropAlerts.closePreview();
+        ForgeTimerHud.closePreview();
         super.removed();
     }
 }

@@ -2,7 +2,7 @@ plugins {
     id 'net.fabricmc.fabric-loom' version "${loom_version}"
 }
 
-version = '0.1.4'
+version = '0.1.6'
 group = 'dev.uns'
 base { archivesName = 'uns-updater' }
 
@@ -36,4 +36,5 @@ tasks.withType(JavaCompile).configureEach { options.release = 25 }
 java {
     sourceCompatibility = JavaVersion.VERSION_25
     targetCompatibility = JavaVersion.VERSION_25
+    withSourcesJar()
 }

@@ -1,0 +1,155 @@
+# UNS — local source feature index
+
+Entries are source/configuration evidence, not verified working features. Support code and individual settings are not counted as standalone features.
+
+
+## Core
+
+- **Ability Cooldown Hud** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/AbilityCooldownHud.java>), line 17
+- **Ability Ready** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/AbilityReady.java>), line 14
+- **Actual Game Chat** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/ActualGameChat.java>), line 4
+- **Alert Sound** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/AlertSound.java>), line 8
+- **Auto Clicker** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/AutoClicker.java>), line 8
+- **Chat Messages** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/ChatMessages.java>), line 8
+- **Commission Highlight** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/CommissionHighlight.java>), line 12
+- **Commission Markers** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/CommissionMarkers.java>), line 12
+- **Completed Commission** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/CompletedCommission.java>), line 8
+- **Copy Message** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/CopyMessage.java>), line 13
+- **Craft Helper** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/CraftHelper.java>), line 15
+- **Crystal Sharing** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/CrystalSharing.java>), line 22
+- **Dashboard Texture** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/DashboardTexture.java>), line 12
+- **Don Expresso Timer** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/DonExpressoTimer.java>), line 7
+- **Drill Fuel Alerts** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/DrillFuelAlerts.java>), line 12
+- **Drill Lore Cleanup** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/DrillLoreCleanup.java>), line 16
+- **Drop Alerts** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/DropAlerts.java>), line 14
+- **Entity Glow** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/EntityGlow.java>), line 18
+- **Event Alerts** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/EventAlerts.java>), line 21
+- **Experiment Solver** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/ExperimentSolver.java>), line 13
+- **Fire Sale Alerts** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/FireSaleAlerts.java>), line 14
+- **Fishing Timer** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/FishingTimer.java>), line 9
+- **Forge Alerts** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/ForgeAlerts.java>), line 15
+- **Freelook** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/Freelook.java>), line 8
+- **Hollows Map** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/HollowsMap.java>), line 11
+- **Hotm Helper** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/HotmHelper.java>), line 19
+- **Hud Editor Screen** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/HudEditorScreen.java>), line 11
+- **Hud Font** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/HudFont.java>), line 11
+- **Hud Layout** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/HudLayout.java>), line 4
+- **Hud Style** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/HudStyle.java>), line 4
+- **Item Rarity** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/ItemRarity.java>), line 13
+- **Item Search Chests** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/ItemSearchChests.java>), line 27
+- **Item Search Data** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/ItemSearchData.java>), line 20
+- **Item Search Screen** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/ItemSearchScreen.java>), line 17
+- **Metal Detector Solver** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/MetalDetectorSolver.java>), line 14
+- **Mining Features** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/MiningFeatures.java>), line 12
+- **Notification Hud** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/NotificationHud.java>), line 15
+- **Party Assist** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/PartyAssist.java>), line 11
+- **Pet Display** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/PetDisplay.java>), line 27
+- **Pet Icon Renderer** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/PetIconRenderer.java>), line 13
+- **Pet Progression** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/PetProgression.java>), line 8
+- **Pet Wiki Icon** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/PetWikiIcon.java>), line 20
+- **Profit Tracker** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/ProfitTracker.java>), line 16
+- **Quick Fish** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/QuickFish.java>), line 12
+- **Recipe Browser Data** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/RecipeBrowserData.java>), line 12
+- **Sack Notifications** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/SackNotifications.java>), line 17
+- **Sack Value Hud** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/SackValueHud.java>), line 27
+- **Sack Values** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/SackValues.java>), line 18
+- **Secret Stuff** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/SecretStuff.java>), line 11
+- **Skill Tracker** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/SkillTracker.java>), line 12
+- **Skyblock Context** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/SkyblockContext.java>), line 11
+- **Slayer Locations** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/SlayerLocations.java>), line 8
+- **Slayers** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/Slayers.java>), line 30
+- **Smooth Canvas** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/SmoothCanvas.java>), line 8
+- **Status Updates** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/StatusUpdates.java>), line 7
+- **Storage Preview** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/StoragePreview.java>), line 13
+- **Supercraft Sack Grab** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/SupercraftSackGrab.java>), line 13
+- **Tooltip Scroll** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/TooltipScroll.java>), line 16
+- **Treasure Chest Solver** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/TreasureChestSolver.java>), line 25
+- **Ui** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/Ui.java>), line 14
+- **Uns Client** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/UnsClient.java>), line 19
+- **Uns Screen** (Configuration) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 21
+- **Visual Features** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/VisualFeatures.java>), line 9
+- **Waypoint Style** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/WaypointStyle.java>), line 8
+- **Block Particles Mixin** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/mixin/BlockParticlesMixin.java>), line 12
+- **Boss Health Overlay Accessor** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/mixin/BossHealthOverlayAccessor.java>), line 11
+- **Chat Component Accessor** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/mixin/ChatComponentAccessor.java>), line 11
+- **Client Text Tooltip Accessor** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/mixin/ClientTextTooltipAccessor.java>), line 9
+- **Commission Tab Mixin** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/mixin/CommissionTabMixin.java>), line 13
+- **Container Screen Mixin** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/mixin/ContainerScreenMixin.java>), line 25
+- **Container Slot Click Accessor** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/mixin/ContainerSlotClickAccessor.java>), line 10
+- **Drill Fuel Item Bar Mixin** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/mixin/DrillFuelItemBarMixin.java>), line 11
+- **Entity Features Mixin** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/mixin/EntityFeaturesMixin.java>), line 16
+- **Experiment Update Mixin** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/mixin/ExperimentUpdateMixin.java>), line 12
+- **Fire Overlay Mixin** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/mixin/FireOverlayMixin.java>), line 11
+- **Freelook Camera Mixin** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/mixin/FreelookCameraMixin.java>), line 15
+- **Freelook Mouse Mixin** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/mixin/FreelookMouseMixin.java>), line 12
+- **Gui Graphics Extractor Accessor** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/mixin/GuiGraphicsExtractorAccessor.java>), line 9
+- **Hidden Avatar Layers Mixin** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/mixin/HiddenAvatarLayersMixin.java>), line 22
+- **Hide Experience Orbs Mixin** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/mixin/HideExperienceOrbsMixin.java>), line 16
+- **Hide Experience Orb Submission Mixin** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/mixin/HideExperienceOrbSubmissionMixin.java>), line 16
+- **Hide Player Mixin** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/mixin/HidePlayerMixin.java>), line 13
+- **Hotbar Rarity Mixin** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/mixin/HotbarRarityMixin.java>), line 17
+- **Hud Action Bar Mixin** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/mixin/HudActionBarMixin.java>), line 11
+- **Item Cooldowns Mixin** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/mixin/ItemCooldownsMixin.java>), line 12
+- **Minecraft Attack Access** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/mixin/MinecraftAttackAccess.java>), line 8
+- **Minecraft Use Access** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/mixin/MinecraftUseAccess.java>), line 9
+- **Player Fire Mixin** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/mixin/PlayerFireMixin.java>), line 13
+- **Puzzle Break Mixin** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/mixin/PuzzleBreakMixin.java>), line 12
+- **Sack Mouse Mixin** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/mixin/SackMouseMixin.java>), line 14
+- **Screen Widget Accessor** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/mixin/ScreenWidgetAccessor.java>), line 11
+- **Scrollable Tooltip Mixin** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/mixin/ScrollableTooltipMixin.java>), line 16
+- **Slayer Sound Mixin** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/mixin/SlayerSoundMixin.java>), line 12
+- **Status Packet Mixin** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/mixin/StatusPacketMixin.java>), line 20
+- **Third Person Crosshair Mixin** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/mixin/ThirdPersonCrosshairMixin.java>), line 13
+- **Tooltip Mouse Mixin** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/mixin/TooltipMouseMixin.java>), line 12
+- **Tooltip Screen Mixin** (Feature source) — Source component; not necessarily an independently toggleable feature. [source](<../../src/client/java/dev/uns/client/mixin/TooltipScreenMixin.java>), line 12
+
+## Module menu
+
+- **Playtime tracker** (Module label) — Tracks time spent in a world and shows daily activity. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Location tracker** (Module label) — Tracks time in recognized Hypixel SkyBlock locations. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Commissions Markers** (Module label) — Shows landmarks for active mining commissions. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Emissary Markers** (Module label) — Marks Dwarven Mines emissary locations. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Fetchur Solver** (Module label) — Displays Fetchur's answer in chat or as a drop card. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Puzzler Solver** (Module label) — Marks Puzzler's block and can show its coordinates in a drop card. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Commission HUD** (Module label) — Shows current commissions in a styled panel. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Powder HUD** (Module label) — Shows powder balances from the player list. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Crystal Hollows Minimap** (Module label) — Maps nearby terrain in the Crystal Hollows. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Auto Clicker** (Module label) — Repeats left click while the bound key is held. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Experimentation Solver** (Module label) — Highlights Chronomatron, Ultrasequencer and Superpairs solutions. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Block Breaking Particles** (Module label) — Shows block destruction particles in SkyBlock when enabled. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Ghost Highlighter** (Module label) — Coming soon. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Health & Mana Bars** (Module label) — Displays health and mana bars above the hotbar. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Item Rarity** (Module label) — Colors items in inventory, Ender Chest and backpacks. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Hide Player in Third Person** (Module label) — Hides your character in third-person view. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Ability Ready** (Module label) — Announces when a mining ability becomes available, optionally using a drop card. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Entity Glow** (Module label) — Outlines entities matching your configured names. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Freelook** (Module label) — Orbit the camera independently of your character. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Hide Player Fire** (Module label) — Hides burning player flames and the first-person fire overlay. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Slayer Assist** (Module label) — Displays Slayer progress, boss highlights and encounter alerts. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Rare Drop Alerts** (Module label) — Shows rare drops, rewards, pets and crops with configurable filters. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Ability Cooldown HUD** (Module label) — Shows items that are cooling down and their remaining time. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Event Alerts** (Module label) — Shows a card before scheduled SkyBlock events begin. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Forge Reminder** (Module label) — Repeats configurable ready-slot reminders with clickable warp and Fred actions. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Fire Sale Alerts** (Module label) — Shows a card when new Fire Sale items become available. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Fuel Notifications** (Module label) — Shows a movable notification card at configured drill fuel levels. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Zealot Glow** (Module label) — Coming soon. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Hide XP Balls** (Module label) — Hides experience orbs from view without changing XP pickup. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Sack Notifications** (Module label) — Sends chat notices when selected items are added to your sacks. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Completed Commission** (Module label) — Shows a customizable title when a commission completes. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Sack Value** (Module label) — Shows item counts and NPC or Bazaar values in sack menus. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Party Assist** (Module label) — Run a saved command one second after a party member sends a matching message. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Copy Message** (Module label) — Hold Ctrl and left-click any line in chat to copy the whole message. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Metal Detector Solver** (Module label) — Locate Mines of Divan treasure using the metal detector. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Item Search** (Module label) — Search your inventory and synced storage for items. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Commission Highlight** (Module label) — Highlights completed commissions in the emissary menu. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Fishing Timer** (Module label) — Shows how long your fishing bobber has been in the water. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Storage Preview** (Module label) — Preview synced backpacks and Ender Chest pages in the Storage menu. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Treasure Chest Solver** (Module label) — Marks the lock-picking spot on Crystal Hollows treasure chests. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Pet Display** (Module label) — Shows your equipped pet, level and XP progress in a movable HUD card. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Quick Fish** (Module label) — Reels in and recasts on XP pickup sounds and tracks session catches. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Grab Crafted Items from Sacks** (Module label) — Adds a clickable chat action after Supercrafting an item stored in your sacks. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Drill Lore Cleanup** (Module label) — Condenses drill tooltip lore into installed tank, engine and upgrade module lines. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **HOTM Helper** (Module label) — Shows HOTM perk levels, total powder progress and upgrade costs in the menu. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Custom Profit Tracker** (Module label) — Tracks selected items across sacks and inventory with NPC sell profit and session time. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Crafting Helper** (Module label) — Shows recipe ingredients and owned amounts beside your inventory. [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617
+- **Secret Stuff** (Module label) — ... [source](<../../src/client/java/dev/uns/client/UnsScreen.java>), line 617

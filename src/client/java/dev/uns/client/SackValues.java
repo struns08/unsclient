@@ -55,6 +55,27 @@ final class SackValues {
         };
     }
 
+    static boolean sameSack(String first,String second) {
+        return !first.isBlank()&&!second.isBlank()&&key(first).equals(key(second));
+    }
+
+    static String sackForItem(String itemId) {
+        String item=itemKey(itemId);
+        for(var owned:SacksAPI.INSTANCE.getOwnedSackIds()) {
+            String sack=key(owned.getId());
+            if(CONTENTS.getOrDefault(sack,Set.of()).contains(item)) return sack;
+        }
+        for(var entry:CONTENTS.entrySet()) if(entry.getValue().contains(item)) return entry.getKey();
+        return "";
+    }
+
+    /** All items accepted by the bundled sack catalogue, including items learned from opened sacks. */
+    static List<String> grindableItemIds() {
+        Set<String> ids=new LinkedHashSet<>();
+        for(Set<String> contents:CONTENTS.values()) ids.addAll(contents);
+        return ids.stream().sorted(String.CASE_INSENSITIVE_ORDER).toList();
+    }
+
     static String id(ItemStack stack) {
         if(stack.isEmpty()) return "";
         String id=ItemStackExtensionsKt.getSkyBlockId(stack);

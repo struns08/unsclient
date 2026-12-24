@@ -1,5 +1,7 @@
 .gradle/
-.tools/
+/.gradle-fresh/
+/.tools/
+/libs/
 build/
 run/
 *.log

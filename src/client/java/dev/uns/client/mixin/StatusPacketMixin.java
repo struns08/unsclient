@@ -25,7 +25,10 @@ abstract class StatusPacketMixin {
 
     @Inject(method="handleSoundEvent",at=@At("HEAD"))
     private void uns$chestSound(ClientboundSoundPacket packet,CallbackInfo ci) {
-        if(Minecraft.getInstance().isSameThread()) TreasureChestSolver.sound(packet);
+        if(Minecraft.getInstance().isSameThread()) {
+            TreasureChestSolver.sound(packet);
+            dev.uns.client.QuickFish.onSound(packet);
+        }
     }
 
     @Inject(method="setActionBarText", at=@At("HEAD"))

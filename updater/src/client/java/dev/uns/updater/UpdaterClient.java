@@ -40,7 +40,7 @@ import org.slf4j.LoggerFactory;
 
 /** Updates the UNS JAR loaded by the current Fabric instance. */
 public final class UpdaterClient implements ClientModInitializer {
-    private static final URI RELEASE_URI=URI.create("https://api.github.com/repos/struns08/unsclient/releases/latest");
+    private static final URI RELEASE_URI=URI.create("https://api.github.com/repos/struns08/unsclient/releases?per_page=100&page=");
     private static final HttpClient HTTP=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10))
         .followRedirects(HttpClient.Redirect.NORMAL).build();
     private static final long CHECK_INTERVAL_MILLIS=5*60*1000L;
@@ -61,6 +61,9 @@ public final class UpdaterClient implements ClientModInitializer {
     private static volatile Version latestStatusVersion;
     private static volatile Release availableRelease;
     private static volatile Version pendingInstallVersion;
+    private static volatile Path pendingStage;
+    private static volatile boolean autoDownload;
+    private static Process installerProcess;
     private static volatile String notifiedVersion="";
     private static volatile String lastCheckError="";
 
@@ -89,8 +92,13 @@ public final class UpdaterClient implements ClientModInitializer {
     }
 
     @Override public void onInitializeClient() {
-        ClientCommandRegistrationCallback.EVENT.register((dispatcher,registryAccess)->
-            dispatcher.register(ClientCommands.literal("unsupdate").executes(context->requestUpdate(Minecraft.getInstance()))));
+        loadSettings();
+        ClientCommandRegistrationCallback.EVENT.register((dispatcher,registryAccess)->{
+            dispatcher.register(ClientCommands.literal("unsupdate").executes(context->requestUpdate(Minecraft.getInstance())));
+            dispatcher.register(ClientCommands.literal("unsupdater")
+                .executes(context->requestUpdate(Minecraft.getInstance()))
+                .then(ClientCommands.literal("auto").executes(context->toggleAuto(Minecraft.getInstance()))));
+        });
         ClientTickEvents.END_CLIENT_TICK.register(client->{
             long now=System.currentTimeMillis();
             if(isOnHypixel(client)) {
@@ -102,8 +110,35 @@ public final class UpdaterClient implements ClientModInitializer {
                 notifyLatestStatusIfNeeded(client);
                 notifyAvailableIfNeeded(client);
             }
+            if(UPDATE_REQUESTED.get() && !DOWNLOAD_RUNNING.get()) startCheck(client,true);
             remindIfNeeded(client,now);
         });
+    }
+
+    private static Path settingsFile() {return FabricLoader.getInstance().getConfigDir().resolve("uns-updater/settings.properties");}
+    private static void loadSettings() {
+        Path path=settingsFile();
+        if(!Files.isRegularFile(path)) return;
+        try(var input=Files.newInputStream(path)) {
+            java.util.Properties settings=new java.util.Properties();settings.load(input);
+            autoDownload=Boolean.parseBoolean(settings.getProperty("autoDownload","false"));
+        } catch(IOException ex) {LOGGER.warn("Could not read updater settings",ex);}
+    }
+    private static int toggleAuto(Minecraft client) {
+        boolean enabled=!autoDownload;
+        Path path=settingsFile();
+        try {
+            Files.createDirectories(path.getParent());
+            java.util.Properties settings=new java.util.Properties();
+            settings.setProperty("autoDownload",Boolean.toString(enabled));
+            try(var output=Files.newOutputStream(path)) {settings.store(output,"UNS Updater settings");}
+            autoDownload=enabled;
+        } catch(IOException ex) {
+            sendChat(client,message(ChatFormatting.RED,"Could not save auto-download setting: "+ex.getMessage()));return 0;
+        }
+        sendChat(client,message(ChatFormatting.WHITE,"Automatic downloads "+(enabled?"enabled.":"disabled.")));
+        if(enabled) requestUpdate(client);
+        return 1;
     }
 
     private static void startCheck(Minecraft client,boolean force) {
@@ -131,18 +166,9 @@ public final class UpdaterClient implements ClientModInitializer {
     }
 
     private static int requestUpdate(Minecraft client) {
-        Version pending=pendingInstallVersion;
-        if(pending!=null) {
-            sendChat(client,restartPrompt(pending));
-            return 1;
-        }
         if(DOWNLOAD_RUNNING.get()) {
-            sendChat(client,message(ChatFormatting.YELLOW,"The download is already in progress."));
-            return 1;
-        }
-        Release release=availableRelease;
-        if(release!=null) {
-            beginDownload(client,release);
+            UPDATE_REQUESTED.set(true);
+            sendChat(client,message(ChatFormatting.YELLOW,"Checking again for the newest version after this download."));
             return 1;
         }
         UPDATE_REQUESTED.set(true);
@@ -176,7 +202,8 @@ public final class UpdaterClient implements ClientModInitializer {
     }
 
     private static MutableComponent prefix() {
-        return Component.literal("[UNS Updater] ").withStyle(ChatFormatting.DARK_PURPLE).withStyle(ChatFormatting.BOLD);
+        return Component.empty().append(Component.literal("[UNS UPDATER] ")
+            .withStyle(ChatFormatting.DARK_PURPLE,ChatFormatting.BOLD));
     }
 
     private static MutableComponent message(ChatFormatting color,String text) {
@@ -213,31 +240,27 @@ public final class UpdaterClient implements ClientModInitializer {
 
     private static void checkForUpdate(Minecraft client) {
         try {
-            HttpRequest request=HttpRequest.newBuilder(RELEASE_URI).timeout(Duration.ofSeconds(20))
-                .header("Accept","application/vnd.github+json")
-                .header("User-Agent","UNS-Minecraft-Updater")
-                .GET().build();
-            HttpResponse<String> response=HTTP.send(request,HttpResponse.BodyHandlers.ofString());
-            if(response.statusCode()!=200)
-                throw new IllegalStateException("GitHub returned HTTP "+response.statusCode()+" for the latest release.");
-
-            ReleaseInfo latest=parseReleaseInfo(response.body());
+            Release release=findNewestRelease();
             Version current=installedVersion();
             lastCheckError="";
-            if(current!=null && latest.version().compareTo(current)<=0) {
+            if(current!=null && release.version().compareTo(current)<=0) {
                 availableRelease=null;
                 notifiedVersion="";
                 latestStatusPending=hasConnectedToHypixel && !latestStatusSent;
-                latestStatusVersion=latest.version();
+                latestStatusVersion=release.version();
                 if(UPDATE_REQUESTED.getAndSet(false))
                     sendChat(client,message(ChatFormatting.GREEN,"You already have the latest UNS version."));
                 return;
             }
             latestStatusPending=false;
             availableRelease=null;
-            Release release=parseReleaseAsset(latest);
+            if(pendingInstallVersion!=null && release.version().compareTo(pendingInstallVersion)<=0) {
+                if(UPDATE_REQUESTED.getAndSet(false)) sendChat(client,restartPrompt(pendingInstallVersion));
+                return;
+            }
             availableRelease=release;
-            if(UPDATE_REQUESTED.compareAndSet(true,false)) beginDownload(client,release);
+            boolean requested=UPDATE_REQUESTED.getAndSet(false);
+            if(requested || autoDownload || pendingInstallVersion!=null) beginDownload(client,release);
         } catch(InterruptedException ex) {
             Thread.currentThread().interrupt();
             reportCheckFailure(client,"The update check was interrupted.",ex);
@@ -262,7 +285,7 @@ public final class UpdaterClient implements ClientModInitializer {
     }
 
     private static void beginDownload(Minecraft client,Release release) {
-        if(pendingInstallVersion!=null) {
+        if(pendingInstallVersion!=null && release.version().compareTo(pendingInstallVersion)<=0) {
             sendChat(client,restartPrompt(pendingInstallVersion));
             return;
         }
@@ -274,11 +297,14 @@ public final class UpdaterClient implements ClientModInitializer {
         CompletableFuture.runAsync(()->{
             try {
                 Path target=targetForUpdate(release.version());
-                downloadAndStage(target,release);
-                pendingInstallVersion=release.version();
+                Version previous=pendingInstallVersion;
+                Release downloaded=downloadAndStage(target,release);
+                pendingInstallVersion=downloaded.version();
                 nextReminderAt=System.currentTimeMillis()+REMINDER_INTERVAL_MILLIS;
                 availableRelease=null;
-                sendChat(client,restartPrompt(release.version()));
+                if(previous!=null && downloaded.version().compareTo(previous)>0)
+                    sendChat(client,message(ChatFormatting.WHITE,"Replaced queued update v"+previous.text()+" with newer v"+downloaded.version().text()+"."));
+                sendChat(client,restartPrompt(downloaded.version()));
             } catch(InterruptedException ex) {
                 Thread.currentThread().interrupt();
                 reportDownloadFailure(client,"The download was interrupted.",ex);
@@ -288,6 +314,7 @@ public final class UpdaterClient implements ClientModInitializer {
                 reportDownloadFailure(client,"Could not validate the update: "+ex.getMessage(),ex);
             } finally {
                 DOWNLOAD_RUNNING.set(false);
+                if(UPDATE_REQUESTED.get()) startCheck(client,true);
             }
         });
     }
@@ -325,6 +352,30 @@ public final class UpdaterClient implements ClientModInitializer {
         }
     }
 
+    private static Release findNewestRelease() throws IOException,InterruptedException {
+        Release newest=null;
+        for(int page=1;;page++) {
+            HttpRequest request=HttpRequest.newBuilder(URI.create(RELEASE_URI.toString()+page))
+                .timeout(Duration.ofSeconds(20)).header("Accept","application/vnd.github+json")
+                .header("Cache-Control","no-cache").header("User-Agent","UNS-Minecraft-Updater").GET().build();
+            HttpResponse<String> response=HTTP.send(request,HttpResponse.BodyHandlers.ofString());
+            if(response.statusCode()!=200) throw new IOException("GitHub returned HTTP "+response.statusCode()+" for releases.");
+            JsonArray releases=JsonParser.parseString(response.body()).getAsJsonArray();
+            for(JsonElement entry:releases) {
+                JsonObject json=entry.getAsJsonObject();
+                if(json.has("draft") && json.get("draft").getAsBoolean()) continue;
+                Version version;
+                try {version=Version.parse(json.get("tag_name").getAsString());}
+                catch(RuntimeException ex) {continue;}
+                if(newest!=null && version.compareTo(newest.version())<=0) continue;
+                try {newest=parseReleaseAsset(new ReleaseInfo(version,json.getAsJsonArray("assets")));}
+                catch(RuntimeException ex) {LOGGER.debug("Skipping release without a valid UNS asset: {}",version.text(),ex);}
+            }
+            if(releases.size()<100) break;
+        }
+        if(newest==null) throw new IOException("No published UNS release with a valid mod JAR was found.");
+        return newest;
+    }
     private static ReleaseInfo parseReleaseInfo(String body) {
         JsonObject release=JsonParser.parseString(body).getAsJsonObject();
         Version version=Version.parse(release.get("tag_name").getAsString());
@@ -337,7 +388,11 @@ public final class UpdaterClient implements ClientModInitializer {
         String expectedName="uns-"+latest.version().text()+".jar";
         for(JsonElement element:assets) {
             JsonObject asset=element.getAsJsonObject();
-            if(!expectedName.equals(asset.get("name").getAsString())) continue;
+            String name=asset.get("name").getAsString();
+            if(!UNS_JAR_NAME.matcher(name).matches() || !name.toLowerCase(Locale.ROOT).startsWith("uns-")) continue;
+            try {
+                if(!Version.parse(name.substring(4,name.length()-4)).equals(latest.version())) continue;
+            } catch(IllegalStateException ex) {continue;}
             String digest=asset.get("digest").getAsString();
             if(!digest.matches("sha256:[0-9a-fA-F]{64}"))
                 throw new IllegalStateException("The release asset has no valid SHA-256 digest.");
@@ -353,8 +408,9 @@ public final class UpdaterClient implements ClientModInitializer {
         throw new IllegalStateException("Latest release is missing "+expectedName+".");
     }
 
-    private static void downloadAndStage(Path target,Release release)
+    private static Release downloadAndStage(Path target,Release release)
         throws IOException,InterruptedException {
+        while(true) {
         HttpRequest request=HttpRequest.newBuilder(release.downloadUrl()).timeout(Duration.ofMinutes(2))
             .header("Accept","application/octet-stream")
             .header("User-Agent","UNS-Minecraft-Updater")
@@ -368,6 +424,8 @@ public final class UpdaterClient implements ClientModInitializer {
         if(!matchesDigest(bytes,release.sha256()))
             throw new IllegalStateException("Downloaded JAR failed its SHA-256 check.");
 
+        Release newest=findNewestRelease();
+        if(newest.version().compareTo(release.version())>0) {release=newest;continue;}
         Files.createDirectories(target.toAbsolutePath().getParent());
         Path staged=target.resolveSibling(target.getFileName()+".uns-updater-"+release.version().text()+".stage");
         Path destination=target.resolveSibling("uns-"+release.version().text()+".jar");
@@ -375,10 +433,19 @@ public final class UpdaterClient implements ClientModInitializer {
         try {
             verifyJar(staged,release.version());
             startInstaller(target,staged,destination);
+            Path previousStage=pendingStage;
+            pendingStage=staged;
+            if(previousStage!=null && !previousStage.equals(staged)) {
+                try {Files.deleteIfExists(previousStage);}
+                catch(IOException ex) {LOGGER.warn("Could not remove superseded staged update {}",previousStage,ex);}
+            }
+            return release;
         } catch(IOException | JsonParseException | IllegalArgumentException | IllegalStateException ex) {
             Files.deleteIfExists(staged);
             throw ex;
         }
+    }
+
     }
 
     private static boolean matchesDigest(byte[] bytes,String expected) {
@@ -404,8 +471,20 @@ public final class UpdaterClient implements ClientModInitializer {
         }
     }
 
-    private static void startInstaller(Path target,Path staged,Path destination) throws IOException {
+    private static synchronized void startInstaller(Path target,Path staged,Path destination) throws IOException {
         Path config=FabricLoader.getInstance().getConfigDir().resolve("uns-updater");
+        Files.createDirectories(config);
+        Path plan=config.resolve("pending-install.properties");
+        java.util.Properties properties=new java.util.Properties();
+        properties.setProperty("target",target.toAbsolutePath().toString());
+        properties.setProperty("staged",staged.toAbsolutePath().toString());
+        properties.setProperty("destination",destination.toAbsolutePath().toString());
+        Path temporary=Files.createTempFile(config,"pending-install-",".tmp");
+        try {
+            try(var output=Files.newOutputStream(temporary)) {properties.store(output,"Latest validated UNS update");}
+            Files.move(temporary,plan,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+        } finally {Files.deleteIfExists(temporary);}
+        if(installerProcess!=null && installerProcess.isAlive()) return;
         Path runtime=config.resolve("standalone-runtime");
         Path helperClass=runtime.resolve("dev/uns/updater/UpdateInstaller.class");
         Files.createDirectories(helperClass.getParent());
@@ -420,9 +499,9 @@ public final class UpdaterClient implements ClientModInitializer {
             java=Path.of(System.getProperty("java.home"),"bin","java.exe");
         if(!Files.isRegularFile(java)) throw new IOException("Could not find Java for the update helper.");
         Path log=config.resolve("standalone-updater.log");
-        new ProcessBuilder(java.toString(),"-cp",runtime.toString(),UpdateInstaller.class.getName(),
+        installerProcess=new ProcessBuilder(java.toString(),"-cp",runtime.toString(),UpdateInstaller.class.getName(),
             Long.toString(ProcessHandle.current().pid()),target.toAbsolutePath().toString(),
-            staged.toAbsolutePath().toString(),destination.toAbsolutePath().toString())
+            staged.toAbsolutePath().toString(),destination.toAbsolutePath().toString(),plan.toAbsolutePath().toString())
             .redirectErrorStream(true)
             .redirectOutput(ProcessBuilder.Redirect.appendTo(log.toFile()))
             .start();

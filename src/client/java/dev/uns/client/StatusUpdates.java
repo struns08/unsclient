@@ -1,25 +1,20 @@
 package dev.uns.client;
 
-import net.minecraft.client.Minecraft;
 import tech.thatgravyboat.skyblockapi.api.events.base.Subscription;
-import tech.thatgravyboat.skyblockapi.api.events.info.HealthActionBarWidgetChangeEvent;
-import tech.thatgravyboat.skyblockapi.api.events.info.ManaActionBarWidgetChangeEvent;
+import tech.thatgravyboat.skyblockapi.api.events.info.TabWidgetChangeEvent;
 
 /** Subscribe to the API's parsed status widgets as soon as they change. */
 final class StatusUpdates {
     @Subscription
-    private void health(HealthActionBarWidgetChangeEvent event) {
-        var client=Minecraft.getInstance();
-        int value=event.getCurrent(),max=event.getMax();
-        if(client.isSameThread()) VisualFeatures.healthUpdate(value,max);
-        else client.execute(()->VisualFeatures.healthUpdate(value,max));
+    private void health(tech.thatgravyboat.skyblockapi.api.events.info.HealthActionBarWidgetChangeEvent event) {
+        VisualFeatures.healthUpdate(event.getCurrent(),event.getMax());
     }
-
     @Subscription
-    private void mana(ManaActionBarWidgetChangeEvent event) {
-        var client=Minecraft.getInstance();
-        int value=event.getCurrent(),max=event.getMax();
-        if(client.isSameThread()) VisualFeatures.manaUpdate(value,max);
-        else client.execute(()->VisualFeatures.manaUpdate(value,max));
+    private void mana(tech.thatgravyboat.skyblockapi.api.events.info.ManaActionBarWidgetChangeEvent event) {
+        VisualFeatures.manaUpdate(event.getCurrent(),event.getMax());
+    }
+    @Subscription
+    private void petWidget(TabWidgetChangeEvent event) {
+        PetDisplay.widgetUpdate(event);
     }
 }

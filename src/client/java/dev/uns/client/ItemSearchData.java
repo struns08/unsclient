@@ -27,15 +27,16 @@ final class ItemSearchData {
         boolean enabled() {return UnsClient.STATS.flag("itemSearch."+name(),true);}
     }
     record Entry(ItemStack stack,String name,long count,Source source,String location,String command) {}
-    static List<Entry> collect(Minecraft client) {
+    static List<Entry> collect(Minecraft client) {return collect(client,false);}
+    static List<Entry> collect(Minecraft client,boolean includeAll) {
         List<Entry> entries=new ArrayList<>();
         if(client.player==null || !SkyblockContext.onSkyblock(client)) return entries;
-        if(Source.INVENTORY.enabled()) {
+        if(includeAll || Source.INVENTORY.enabled()) {
             var inventory=client.player.getInventory();
             for(int i=0;i<inventory.getContainerSize();i++) add(entries,inventory.getItem(i),Source.INVENTORY,"Inventory",null);
             for(var stack:EquipmentAPI.INSTANCE.getIslandEquipment().values()) add(entries,stack,Source.INVENTORY,"Equipment",null);
         }
-        if(Source.SACKS.enabled()) {
+        if(includeAll || Source.SACKS.enabled()) {
             SacksAPI.INSTANCE.getSackItems().forEach((id,count)->{
                 if(count==null || count<=0) return;
                 ItemStack stack=SkyBlockItemsRepo.INSTANCE.getItemStackOrDefault(id);
@@ -45,24 +46,25 @@ final class ItemSearchData {
                     name=id.replace('_',' ');
                     stack.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME,net.minecraft.network.chat.Component.literal(name));
                 } else name=clean(stack);
-                entries.add(new Entry(stack.copy(),name,count,Source.SACKS,"Sacks","sacks"));
+                String sack=SackValues.sackForItem(id);
+                entries.add(new Entry(stack.copy(),name,count,Source.SACKS,"Sacks",sack.isBlank()?"sacks":"sack:"+sack));
             });
         }
-        if(Source.BACKPACKS.enabled()) for(var page:StorageAPI.INSTANCE.getBackpacks()) {
+        if(includeAll || Source.BACKPACKS.enabled()) for(var page:StorageAPI.INSTANCE.getBackpacks()) {
             int number=page.getIndex()+1;
             for(var stack:page.getItems()) add(entries,stack,Source.BACKPACKS,"Backpack "+number,"bp "+number);
         }
-        if(Source.ENDERCHEST.enabled()) for(var page:StorageAPI.INSTANCE.getEnderchests()) {
+        if(includeAll || Source.ENDERCHEST.enabled()) for(var page:StorageAPI.INSTANCE.getEnderchests()) {
             int number=page.getIndex()+1;
             for(var stack:page.getItems()) add(entries,stack,Source.ENDERCHEST,"Ender Chest "+number,"ec "+number);
         }
-        if(Source.RIFT.enabled()) for(var page:StorageAPI.INSTANCE.getRiftStorage()) {
+        if(includeAll || Source.RIFT.enabled()) for(var page:StorageAPI.INSTANCE.getRiftStorage()) {
             int number=page.getIndex()+1;
             boolean inRift=tech.thatgravyboat.skyblockapi.api.location.LocationAPI.INSTANCE.getIsland()
                 ==tech.thatgravyboat.skyblockapi.api.location.SkyBlockIsland.THE_RIFT;
             for(var stack:page.getItems()) add(entries,stack,Source.RIFT,"Rift Ender Chest "+number,inRift?"ec "+number:null);
         }
-        if(Source.WARDROBE.enabled()) {
+        if(includeAll || Source.WARDROBE.enabled()) {
             var armor=ArmorWardrobeAPI.INSTANCE;
             for(var slot:armor.getSlots()) {
                 if(Objects.equals(slot.getId(),armor.getCurrentSlot())) continue;
@@ -76,10 +78,10 @@ final class ItemSearchData {
                 for(var stack:slot.getSlots()) add(entries,stack,Source.WARDROBE,"Equipment set "+id,"eq "+((id-1)/9+1));
             }
         }
-        if(Source.ACCESSORIES.enabled()) for(var stack:MaxwellAPI.INSTANCE.getAccessories()) add(entries,stack,Source.ACCESSORIES,"Accessory Bag","accessorybag");
-        if(Source.VAULT.enabled()) for(var stack:VaultAPI.INSTANCE.getItems()) add(entries,stack,Source.VAULT,"Vault","bank");
-        if(Source.MUSEUM.enabled()) for(var stack:MuseumAPI.INSTANCE.getAllItems()) add(entries,stack,Source.MUSEUM,"Museum",null);
-        if(Source.FORGE.enabled()) {
+        if(includeAll || Source.ACCESSORIES.enabled()) for(var stack:MaxwellAPI.INSTANCE.getAccessories()) add(entries,stack,Source.ACCESSORIES,"Accessory Bag","accessorybag");
+        if(includeAll || Source.VAULT.enabled()) for(var stack:VaultAPI.INSTANCE.getItems()) add(entries,stack,Source.VAULT,"Vault","bank");
+        if(includeAll || Source.MUSEUM.enabled()) for(var stack:MuseumAPI.INSTANCE.getAllItems()) add(entries,stack,Source.MUSEUM,"Museum",null);
+        if(includeAll || Source.FORGE.enabled()) {
             // Kotlin value-class accessors have mangled JVM names in the bundled API.
             for(var slot:ForgeAPI.INSTANCE.getForgeSlots().entrySet()) {
                 try {
@@ -94,7 +96,7 @@ final class ItemSearchData {
                 }
             }
         }
-        if(Source.CHESTS.enabled()) ItemSearchChests.append(entries);
+        if(includeAll || Source.CHESTS.enabled()) ItemSearchChests.append(entries);
         List<Entry> merged=mergeStacks(entries);
         merged.sort(Comparator.comparing(Entry::name,String.CASE_INSENSITIVE_ORDER)
             .thenComparing(Entry::location,String.CASE_INSENSITIVE_ORDER));

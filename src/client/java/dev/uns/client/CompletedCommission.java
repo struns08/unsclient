@@ -25,6 +25,7 @@ final class CompletedCommission {
     }
 
     static void render(GuiGraphicsExtractor g, DeltaTracker delta) {
+        HudStyle.use(32);
         long elapsed = System.currentTimeMillis() - shownAt;
         Minecraft client = Minecraft.getInstance();
         if (!UnsClient.STATS.flag("completedCommission", false) || shownAt == 0 || elapsed >= DURATION_MS

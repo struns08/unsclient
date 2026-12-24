@@ -62,6 +62,9 @@ final class ItemSearchChests {
             load(profile);
             open=container;openProfile=profile;
             openKey=pending.getX()+","+pending.getY()+","+pending.getZ();
+            if(pending.equals(highlighted) && Objects.equals(profile,highlightProfile)) {
+                highlighted=null;highlightProfile=null;
+            }
             pending=null;
             openedAt=System.nanoTime();lastScan=0;lastSnapshot="";
             ScreenEvents.remove(screen).register(s->{

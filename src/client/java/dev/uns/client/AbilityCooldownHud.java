@@ -20,10 +20,14 @@ public final class AbilityCooldownHud {
     private static final long NANOS_PER_TICK=50_000_000L;
     private static final Map<Identifier,Integer> COOLDOWN_TICKS=new HashMap<>();
     private static final Map<String,Long> LORE_DEADLINES=new HashMap<>();
+    // Keep server corrections separate so vanilla cooldown percentages cannot replace them.
+    private static final Map<String,Long> CHAT_DEADLINES=new HashMap<>();
+    private static final String MINING_KEY="mining-ability|pickaxe";
     // SkyBlock often puts the ability name and its RIGHT CLICK hint on separate lore lines.
     private static final Pattern ABILITY=Pattern.compile("^(?:⦾\\s*)?Ability:.*$",Pattern.CASE_INSENSITIVE);
     private static final Pattern COOLDOWN=Pattern.compile("^Cooldown:\\s*([0-9]+(?:\\.[0-9]+)?)s$",Pattern.CASE_INSENSITIVE);
-    private static final Pattern COOLDOWN_MESSAGE=Pattern.compile("(?i)^This ability is on cooldown for ([0-9]+(?:\\.[0-9]+)?)s\\.?$");
+    private static final Pattern COOLDOWN_MESSAGE=Pattern.compile("(?i)^(This ability|Your Pickaxe ability) is on cooldown for ([0-9]+(?:\\.[0-9]+)?)s[.!]?$");
+    private static final Pattern MINING_USED=Pattern.compile("(?i)^You used your (Pickobulus|Mining Speed Boost|Maniac Miner) Pickaxe Ability!$");
     private static final Pattern MINING_ABILITY=Pattern.compile("(?i)\\b(Pickobulus|Mining Speed Boost|Maniac Miner)\\b");
     private static final DashboardTexture TEXTURE=new DashboardTexture("ability_cooldowns");
     private static final SmoothCanvas CANVAS=new SmoothCanvas();
@@ -31,13 +35,19 @@ public final class AbilityCooldownHud {
     private static String textureKey="";
     private static String lastUsedKey="";
     private static long lastUsedAt;
-    private static boolean lastUsedPickobulus,pickobulusTracked;
-    private static String pickobulusKey="";
-    private static long pickobulusDeadline;
+    private static boolean lastUsedPickobulus;
+    private static ItemStack lastUsedStack=ItemStack.EMPTY,miningStack=ItemStack.EMPTY;
 
     private record Entry(ItemStack stack,long remainingNanos) {}
 
     private AbilityCooldownHud() {}
+
+    static void abilityReady(String name) {
+        for(String key:List.of(MINING_KEY,"mining-ability|drill","mining-ability|"+name.toLowerCase(Locale.ROOT))) {
+            LORE_DEADLINES.remove(key);
+            CHAT_DEADLINES.put(key,0L);
+        }
+    }
 
     static int previewHeight() { return panelHeight(2); }
 
@@ -46,44 +56,27 @@ public final class AbilityCooldownHud {
         if(current!=tracked) {
             COOLDOWN_TICKS.clear();
             LORE_DEADLINES.clear();
+            CHAT_DEADLINES.clear();AbilityReady.reset();
             tracked=current;
             lastUsedKey="";
             lastUsedAt=0;
-            lastUsedPickobulus=false;pickobulusTracked=false;pickobulusKey="";pickobulusDeadline=0;
+            lastUsedPickobulus=false;
+            lastUsedStack=miningStack=ItemStack.EMPTY;
         }
         long now=System.nanoTime();
-        if(pickobulusTracked && now>=pickobulusDeadline && client.player!=null) {
-            boolean vanillaActive=false;
-            var inventory=client.player.getInventory();
-            for(int i=0;i<inventory.getContainerSize();i++) {
-                ItemStack stack=inventory.getItem(i);
-                if(!stack.isEmpty() && itemKey(stack).equals(pickobulusKey) && current.isOnCooldown(stack)) {
-                    vanillaActive=true;break;
-                }
-            }
-            if(!vanillaActive) {
-                pickobulusTracked=false;
-                AbilityReady.ready("Pickobulus");
-            }
-        }
         LORE_DEADLINES.entrySet().removeIf(entry->entry.getValue()<=now);
     }
 
     static void itemUsed(ItemStack stack) {
         var client=Minecraft.getInstance();
         if(client.player==null || !SkyblockContext.onSkyblock(client)) return;
-        long duration=cooldownDuration(stack);
         String key=itemKey(stack);
         long now=System.nanoTime();
         lastUsedKey=key;
         lastUsedAt=now;
         lastUsedPickobulus=hasPickobulus(stack,client);
-        if(client.player.getCooldowns().isOnCooldown(stack)) return;
-        if(lastUsedPickobulus && pickobulusTracked && key.equals(pickobulusKey) && now<pickobulusDeadline) return;
-        if(LORE_DEADLINES.getOrDefault(key,0L)>now) return;
-        if(duration<=0) return;
-        LORE_DEADLINES.put(key,now+duration);
-        if(lastUsedPickobulus) trackPickobulus(key,now+duration);
+        lastUsedStack=stack.copy();
+        // Attempting use (including opening a chest) does not confirm an ability cast.
     }
 
     private static boolean hasPickobulus(ItemStack stack,Minecraft client) {
@@ -94,23 +87,52 @@ public final class AbilityCooldownHud {
         if(id==null || !id.toUpperCase(Locale.ROOT).contains("DRILL")) return false;
         return SkyblockContext.tabLines(client).stream().anyMatch(line->line.strip().startsWith("Pickobulus:"));
     }
-    private static void trackPickobulus(String key,long deadline) {
-        if(!pickobulusTracked) AbilityReady.pickobulusCoolingDown();
-        pickobulusTracked=true;pickobulusKey=key;pickobulusDeadline=deadline;
-    }
-
     static void chat(String raw) {
-        if(lastUsedKey.isEmpty() || System.nanoTime()-lastUsedAt>2_000_000_000L) return;
-        Matcher matcher=COOLDOWN_MESSAGE.matcher(raw.replaceAll("§.","").strip());
+        var client=Minecraft.getInstance();
+        if(client.player==null || !SkyblockContext.onSkyblock(client)) return;
+        String plain=raw.replaceAll("§.","").replace('\u00a0',' ').strip();
+        if(MINING_USED.matcher(plain).matches()) {
+            rememberMiningTool(client);
+            CHAT_DEADLINES.remove(MINING_KEY);
+            long duration=cooldownDuration(miningStack);
+            if(duration>0) LORE_DEADLINES.put(MINING_KEY,System.nanoTime()+duration);
+            return;
+        }
+        Matcher matcher=COOLDOWN_MESSAGE.matcher(plain);
         if(!matcher.matches()) return;
+        boolean miningMessage=matcher.group(1).equalsIgnoreCase("Your Pickaxe ability");
+        if(miningMessage) rememberMiningTool(client);
+        else if(lastUsedKey.isEmpty() || System.nanoTime()-lastUsedAt>2_000_000_000L) {
+            var held=client.player.getMainHandItem();
+            if(held.isEmpty()) return;
+            lastUsedKey=itemKey(held);lastUsedPickobulus=hasPickobulus(held,client);
+        }
         try {
-            long remaining=(long)(Double.parseDouble(matcher.group(1))*1_000_000_000L);
-            if(remaining>0) {
+            long remaining=(long)(Double.parseDouble(matcher.group(2))*1_000_000_000L);
+            if(remaining>=0) {
                 long deadline=System.nanoTime()+remaining;
-                LORE_DEADLINES.put(lastUsedKey,deadline);
-                if(lastUsedPickobulus) trackPickobulus(lastUsedKey,deadline);
+                String key=miningMessage?MINING_KEY:lastUsedKey;
+                CHAT_DEADLINES.put(key,deadline);
+                LORE_DEADLINES.remove(key);
+                if(key.startsWith("mining-ability|"))
+                    AbilityReady.coolingDown(lastUsedPickobulus?"Pickobulus":"");
             }
         } catch(NumberFormatException ignored) {}
+    }
+    private static void rememberMiningTool(Minecraft client) {
+        if(!lastUsedStack.isEmpty() && System.nanoTime()-lastUsedAt<2_000_000_000L && isMiningTool(lastUsedStack))
+            miningStack=lastUsedStack.copy();
+        else if(isMiningTool(client.player.getMainHandItem())) miningStack=client.player.getMainHandItem().copy();
+        else if(miningStack.isEmpty()) {
+            var inv=client.player.getInventory();
+            for(int i=0;i<inv.getContainerSize();i++) if(isMiningTool(inv.getItem(i))) {miningStack=inv.getItem(i).copy();break;}
+        }
+    }
+    private static boolean isMiningTool(ItemStack stack) {
+        if(stack.isEmpty()) return false;
+        if(stack.is(net.minecraft.tags.ItemTags.PICKAXES)) return true;
+        String id=tech.thatgravyboat.skyblockapi.utils.extentions.ItemStackExtensionsKt.getSkyBlockId(stack);
+        return id!=null && (id.contains("DRILL") || id.contains("PICKAXE") || id.contains("GAUNTLET"));
     }
 
     public static void cooldownStarted(ItemCooldowns cooldowns,Identifier group,int durationTicks) {
@@ -125,9 +147,6 @@ public final class AbilityCooldownHud {
             return;
         }
         COOLDOWN_TICKS.put(group,durationTicks);
-        if(lastUsedPickobulus && System.nanoTime()-lastUsedAt<2_000_000_000L
-                && client.player.getCooldowns().getCooldownGroup(client.player.getMainHandItem()).equals(group))
-            trackPickobulus(lastUsedKey,System.nanoTime()+durationTicks*NANOS_PER_TICK);
     }
 
     public static void cooldownEnded(ItemCooldowns cooldowns,Identifier group) {
@@ -156,12 +175,19 @@ public final class AbilityCooldownHud {
         var inventory=client.player.getInventory();
         long now=System.nanoTime();
         Map<String,Entry> entries=new LinkedHashMap<>();
+        long miningDeadline=CHAT_DEADLINES.getOrDefault(MINING_KEY,LORE_DEADLINES.getOrDefault(MINING_KEY,0L));
+        if(miningDeadline>now && !miningStack.isEmpty()) entries.put(MINING_KEY,new Entry(miningStack,miningDeadline-now));
         for(int i=0;i<inventory.getContainerSize();i++) {
             ItemStack stack=inventory.getItem(i);
             if(stack.isEmpty()) continue;
             Identifier group=cooldowns.getCooldownGroup(stack);
             boolean vanillaCooldown=cooldowns.isOnCooldown(stack);
             String key=itemKey(stack);
+            if(CHAT_DEADLINES.containsKey(key)) {
+                long remaining=CHAT_DEADLINES.get(key)-now;
+                if(remaining>0) entries.putIfAbsent(key,new Entry(stack,remaining));
+                continue;
+            }
             if(vanillaCooldown) {
                 long durationTicks=COOLDOWN_TICKS.getOrDefault(group,0);
                 long durationNanos=durationTicks>0?durationTicks*NANOS_PER_TICK:cooldownDuration(stack);
@@ -203,6 +229,7 @@ public final class AbilityCooldownHud {
     }
 
     private static String itemKey(ItemStack stack) {
+        if(isMiningTool(stack)) return MINING_KEY;
         String skyblockId=tech.thatgravyboat.skyblockapi.utils.extentions.ItemStackExtensionsKt.getSkyBlockId(stack);
         if(skyblockId!=null && skyblockId.toUpperCase(Locale.ROOT).contains("DRILL"))
             return "mining-ability|drill";
@@ -226,6 +253,7 @@ public final class AbilityCooldownHud {
     private static int panelHeight(int rows) { return HEADER_HEIGHT+rows*ROW_HEIGHT+5; }
 
     private static void draw(GuiGraphicsExtractor graphics,HudLayout.Bounds bounds,List<Entry> entries) {
+        HudStyle.use(22);
         int color=VisualFeatures.color(UnsClient.STATS.option("cooldownHudColor",7,VisualFeatures.PALETTE.length));
         int height=panelHeight(entries.size());
         prepareTexture(height,entries.size(),color);
@@ -250,7 +278,7 @@ public final class AbilityCooldownHud {
     }
 
     private static void prepareTexture(int height,int rows,int accent) {
-        String key=height+"|"+rows+"|"+accent;
+        String key=height+"|"+rows+"|"+accent+"|"+HudStyle.design();
         if(key.equals(textureKey)) return;
         TEXTURE.resize(WIDTH*2,height*2);
         CANVAS.begin(TEXTURE.pixels(),WIDTH*2,height*2,2);

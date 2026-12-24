@@ -57,6 +57,9 @@ public final class Slayers {
         new Type("Riftstalker Bloodfiend",new String[][]{{},{},{ }},new int[]{625,1100,1800,2400,3000},new int[]{10,25,60,120,150},EntityTypes.PLAYER)
     );
     private static final Pattern HEALTH=Pattern.compile("([\\d,.]+[kKmM]?)/([\\d,.]+[kKmM]?)\\s*[❤♥\\uE010]");
+    private static final Pattern VOIDGLOOM_HITS=Pattern.compile("(?i)\\b([\\d,]+)\\s+Hits?\\s*$");
+    private static final int[] VOIDGLOOM_MAX_HITS={15,30,60,100};
+    private static int shieldHits=-1,shieldMax;
     private static final Pattern XP=Pattern.compile("(Zombie|Spider|Wolf|Enderman|Blaze|Vampire) Slayer LVL ([0-9]) - (?:Next LVL in ([\\d,]+) XP!|LVL MAXED OUT!)");
     private static final Pattern COMBAT_XP=Pattern.compile("\\+([\\d,.]+[kKmM]?)\\s+Combat\\b",Pattern.CASE_INSENSITIVE);
     private static final String[] FRIENDLY={"Zombie","Spider","Wolf","Enderman","Blaze","Vampire"};
@@ -111,6 +114,7 @@ public final class Slayers {
     private static void reset() {
         quest=null;tier=-1;spawned=false;spawnTime=0;bossStand=null;bossMob=null;
         current=maxHealth=0;outlines.clear();seenMinis.clear();beacons.clear();laserUntil=0;hadBeacon=false;lastIndicator="";iceSince=0;notice="";
+        shieldHits=-1;shieldMax=0;
         combatXpProgress=combatXpAverage=0;combatXpSamples=0;lastCombatMessage="";lastCombatAt=0;
     }
     public static void tick(Minecraft client) {
@@ -189,10 +193,17 @@ public final class Slayers {
         }
         bossStand=found;bossMob=found==null?null:nearest(client,found);
         if(bossMob!=null && flag("bossGlow",true)) outlines.put(bossMob,highlightColor());
-        current=maxHealth=0;
+        current=maxHealth=0;shieldHits=-1;shieldMax=0;
         if(found!=null) {
             var m=HEALTH.matcher(found.getName().getString());
             if(m.find()) {current=number(m.group(1));maxHealth=number(m.group(2));}
+            if(quest==TYPES.get(3)) {
+                var hits=VOIDGLOOM_HITS.matcher(found.getName().getString().replaceAll("§.","").strip());
+                if(hits.find()) {
+                    shieldHits=Integer.parseInt(hits.group(1).replace(",",""));
+                    shieldMax=Math.max(shieldHits,VOIDGLOOM_MAX_HITS[Math.clamp(tier,0,3)]);
+                }
+            }
             if(found.getName().getString().contains("Conjoined Brood")) maxHealth=20_000_000;
             if(maxHealth<=0 && tier>=0 && tier<quest.health.length) maxHealth=quest.health[tier];
             if(quest==TYPES.get(4) && flag("attunement",true) && bossMob!=null) {
@@ -471,12 +482,13 @@ public final class Slayers {
     }
 
     private static void drawHud(GuiGraphicsExtractor g,HudLayout.Bounds bounds,boolean preview) {
+        HudStyle.use(20);
         int width=HUD_WIDTH,height=HUD_HEIGHT;
         String title=preview?"Revenant Horror III":quest.boss+(tier>=0?" "+TIERS[tier]:"");
         String xp=preview?"44.5k / 400k":slayerXpProgress();
         String levelUp=preview?"28 bosses":bossesUntilLevel();
         int accent=VisualFeatures.color(UnsClient.STATS.option("slayerColor",7,VisualFeatures.PALETTE.length));
-        String signature=Integer.toString(accent);
+        String signature=accent+"|"+HudStyle.design();
         if(!signature.equals(hudSignature)) {
             int density=TEXTURE_DENSITY;
             HUD_TEXTURE.resize(width*density,height*density);
@@ -498,13 +510,15 @@ public final class Slayers {
     }
 
     private static void drawBossHealth(GuiGraphicsExtractor g,HudLayout.Bounds bounds,boolean preview) {
+        HudStyle.use(20);
         int width=BOSS_HUD_WIDTH,height=BOSS_HUD_HEIGHT;
-        String hp=preview?"248K / 400K HP":formatNumber(current)+" / "+formatNumber(maxHealth)+" HP";
+        boolean hitPhase=!preview && shieldHits>=0 && quest==TYPES.get(3);
+        String hp=preview?"248K / 400K HP":hitPhase?shieldHits+" / "+shieldMax+" HITS":formatNumber(current)+" / "+formatNumber(maxHealth)+" HP";
         String bossName=preview?"[Lv137] Revenant Horror III":bossDisplayName();
         int accent=VisualFeatures.color(UnsClient.STATS.option("slayerColor",7,VisualFeatures.PALETTE.length));
-        float ratio=preview?.62f:(float)Math.max(0,Math.min(1,current/maxHealth));
+        float ratio=preview?.62f:hitPhase?shieldHits/(float)Math.max(1,shieldMax):(float)Math.max(0,Math.min(1,current/maxHealth));
         boolean background=flag("bossBarBackground",true);
-        String signature=ratio+"/"+accent+"/"+background;
+        String signature=ratio+"/"+accent+"/"+background+"/"+HudStyle.design();
         if(!signature.equals(bossSignature)) {
             int density=TEXTURE_DENSITY;
             BOSS_TEXTURE.resize(width*density,height*density);

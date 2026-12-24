@@ -174,7 +174,16 @@ final class Ui {
                 textColor=active?ACCENT:TEXT;
             }
         }
-        clippedCenter(label,x+w/2,y+(h-textHeight(size))/2,w-14,size,textColor,true);
+        if(label.equals("<") || label.equals(">")) {
+            float cx=x+w/2,cy=y+h/2,tip=label.equals("<")?-3:3,back=-tip;
+            g.line(cx+back,cy-5,cx+tip,cy,1.8f,textColor);
+            g.line(cx+tip,cy,cx+back,cy+5,1.8f,textColor);
+        } else if(label.endsWith("  v")) {
+            clippedCenter(label.substring(0,label.length()-3),x+(w-24)/2,y+(h-textHeight(size))/2,w-38,size,textColor,true);
+            float cy=y+h/2,dy=active?-2:2;
+            g.line(x+w-22,cy-dy,x+w-17,cy+dy,1.8f,textColor);
+            g.line(x+w-17,cy+dy,x+w-12,cy-dy,1.8f,textColor);
+        } else clippedCenter(label,x+w/2,y+(h-textHeight(size))/2,w-14,size,textColor,true);
         hit(x,y,w,h,action);
     }
     private void clippedCenter(String s,float cx,float y,float max,float size,int color,boolean bold) {
@@ -277,6 +286,31 @@ final class Ui {
     void icon(String kind,float x,float y,float s,int c) {
         g.pose().pushMatrix();g.pose().translate(x,y);g.pose().scale(s/20,s/20);
         switch(kind) {
+            case "peter" -> {
+                // Tiny native portrait: no external texture or bundled image dependency.
+                int skin=0xffffd2af,ink=0xff382c27;
+                g.round(1,13,18,7,3,0xfff4f3ea);
+                g.fill(3,18,14,2,0xff467e41);
+                g.round(3,1,14,16,6,ink);
+                g.round(3.7f,2,12.6f,14,5.5f,skin);
+                g.round(3,1,14,5,2,0xff725031);
+                g.fill(5,4,10,3,skin);
+                g.round(2.3f,7,2.4f,4,1.2f,skin);
+                g.round(15.3f,7,2.4f,4,1.2f,skin);
+                g.round(4.5f,6.2f,5,4,1.5f,0xffffffff);
+                g.round(10,6.2f,5,4,1.5f,0xffffffff);
+                g.stroke(4.5f,6.2f,5,4,1.5f,.55f,ink);
+                g.stroke(10,6.2f,5,4,1.5f,.55f,ink);
+                g.line(9.3f,7.4f,10.2f,7.4f,.55f,ink);
+                g.fill(7.2f,7.3f,.8f,1.2f,ink);g.fill(12,7.3f,.8f,1.2f,ink);
+                g.round(9,9,3,2.5f,1.1f,skin);
+                g.line(7,12,12.6f,12,.6f,ink);
+                g.arc(9,14.2f,1.6f,1.1f,70,210,0xffb97e65);
+                g.arc(11.3f,14.2f,1.6f,1.1f,70,210,0xffb97e65);
+                g.line(7,16,9.7f,18,.6f,0xffbebeb4);
+                g.line(13,16,10.3f,18,.6f,0xffbebeb4);
+            }
+
             case "user" -> {rg(10,6.5f,3.6f,c);ln(3.5f,17.5f,4.6f,14,c);ln(4.6f,14,15.4f,14,c);ln(15.4f,14,16.5f,17.5f,c);}
             case "grid" -> {
                 for(int a=0;a<2;a++) for(int b=0;b<2;b++) g.stroke(2.5f+a*8,2.5f+b*8,7,7,2,1.6f,c);
@@ -315,6 +349,7 @@ final class Ui {
             case "bell" -> {g.arc(10,9,6,4.4f,270,180,c);ln(4,9.5f,4,13,c);ln(16,9.5f,16,13,c);ln(2.8f,14.5f,17.2f,14.5f,c);ln(8,17.5f,12,17.5f,c);ln(10,2,10,3.4f,c);}
             case "target" -> {rg(10,10,7.4f,c);rg(10,10,3.6f,c);g.round(9,9,2,2,1,c);}
             case "flame" -> {poly(c,10,2,15,9,15.5f,13.5f,12.5f,17.5f,7.5f,17.5f,4.5f,13.5f,5,9);ln(10,11,10,15,alpha(c,.7f));}
+            case "fish" -> {poly(c,3,10,6,6.5f,12.5f,6.5f,16.5f,10,12.5f,13.5f,6,13.5f);ln(3,10,1.5f,7.5f,c);ln(3,10,1.5f,12.5f,c);g.round(7.5f,8.5f,1.4f,1.4f,.7f,c);}
             case "sword" -> {ln(4,16,16,4,c);ln(13,4,16,4,c);ln(16,4,16,7,c);ln(6.5f,10.5f,9.5f,13.5f,c);ln(3,17,5,15,c);}
             case "gem" -> {poly(c,5.5f,3,14.5f,3,18,8,10,18,2,8);ln(2,8,18,8,c);ln(7.5f,3,10,8,alpha(c,.7f));ln(12.5f,3,10,8,alpha(c,.7f));}
             case "calendar" -> {g.stroke(2.5f,4,15,13,2.4f,1.6f,c);ln(6,2.5f,6,6,c);ln(14,2.5f,14,6,c);ln(2.5f,8,17.5f,8,c);g.round(5,10,3,3,1,c);g.round(11,10,3,3,1,c);}

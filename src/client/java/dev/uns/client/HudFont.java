@@ -20,7 +20,7 @@ final class HudFont {
     }
 
     static int selection() {
-        return UnsClient.STATS.option("hudFont", 1, 2);
+        return HudStyle.design()==0?UnsClient.STATS.option("hudFont", 1, 2):1;
     }
 
     static Component text(String value) {
@@ -52,6 +52,7 @@ final class HudFont {
 
     static void draw(GuiGraphicsExtractor g,net.minecraft.client.gui.Font font,Component label,
                      int x,int y,int color,boolean shadow) {
+        color=HudStyle.textColor(color);
         if(selection()!=0) {g.text(font,label,x,y,color,shadow);return;}
         var sharp=Component.empty();
         label.visit((style,part)->{
@@ -73,7 +74,7 @@ final class HudFont {
 
     static void draw(GuiGraphicsExtractor g,net.minecraft.client.gui.Font font,String label,
                      int x,int y,int color,boolean shadow) {
-        g.text(font,label,x,y,color,shadow);
+        g.text(font,label,x,y,HudStyle.textColor(color),shadow);
     }
 
     private HudFont() {}

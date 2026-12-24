@@ -38,7 +38,10 @@ final class DashboardTexture implements AutoCloseable {
         texture.upload();
     }
     void draw(GuiGraphicsExtractor graphics,int x,int y,int width,int height) {
-        var sampler=RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
+        draw(graphics,x,y,width,height,FilterMode.NEAREST);
+    }
+    void draw(GuiGraphicsExtractor graphics,int x,int y,int width,int height,FilterMode filter) {
+        var sampler=RenderSystem.getSamplerCache().getClampToEdge(filter);
         // The extractor takes u0, u1, v0, v1 in that order.
         graphics.blit(texture.getTextureView(),sampler,x,y,x+width,y+height,0,1,0,1);
     }

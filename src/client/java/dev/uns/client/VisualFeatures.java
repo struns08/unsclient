@@ -6,7 +6,6 @@ import java.util.regex.Pattern;
 import java.util.*;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
-import tech.thatgravyboat.skyblockapi.api.profile.StatsAPI;
 
 public final class VisualFeatures {
     public static final int[] PALETTE={0xff53cbb7,0xffffb65c,0xffff0000,Ui.THEMES[Ui.DEFAULT_THEME][1],
@@ -16,30 +15,25 @@ public final class VisualFeatures {
         if(index==7) return Ui.THEMES[UnsClient.STATS.option("uiTheme",Ui.DEFAULT_THEME,Ui.THEMES.length)][0];
         return PALETTE[Math.clamp(index,0,PALETTE.length-1)];
     }
-    private static final String PAIR="(\\d[\\d,]*)\\s*/\\s*(\\d[\\d,]*)\\s*";
-    private static final Pattern HEALTH=Pattern.compile(PAIR+"(?:[❤♥\\uE010]|(?i:Health\\b|HP\\b))");
-    private static final Pattern MANA=Pattern.compile(PAIR+"(?:[✎✦\\uE003]|(?i:Mana\\b))");
+    // Same action-bar resource formats and per-tick refresh flow as Skyblocker's StatusBarTracker.
+    private static final Pattern HEALTH_STATUS=Pattern.compile("(?<health>[\\d,]+)/(?<max>[\\d,]+)[❤\\uE010](?<healing>\\+([\\d,]+)[▁-▆])?");
+    private static final Pattern MANA_STATUS=Pattern.compile("(?<mana>[\\d,]+)/(?<max>[\\d,]+)[✎\\uE003] ?(?:Mana|(?<overflow>[\\d,]+)[ʬ\\uE017])?");
     private static final Pattern FORMATTING=Pattern.compile("§.|[\\u200B-\\u200F\\uFEFF]");
     private static final Pattern SECTIONS=Pattern.compile("[^ ](?:.*?)(?= {2,}|$)");
     private static net.minecraft.client.multiplayer.ClientLevel world;
     private static int health,maxHealth,absorption,mana,maxMana;
-    private static int pendingHealth=-1;
-    private static float healthFraction,nativeAbsorption;
-    private static final long REFRESH_NS=2_000_000_000L;
-    private static long nextRefresh;
-    private static long lastHealthUpdate,lastManaUpdate;
-    private static int ticks,lastManaTick,lastManaChange,regenPerSecond;
+    private static String lastActionBar="";
+    private static long lastActionBarAt;
+    private static int ticks,lastManaTick,lastManaValue,manaPerSecond;
     private static boolean skyblock;
     private VisualFeatures() {}
     private static void syncWorld(Minecraft client) {
         if(world==client.level) return;
         world=client.level;
         health=maxHealth=absorption=mana=maxMana=0;
-        pendingHealth=-1;
-        nativeAbsorption=healthFraction=0;
-        nextRefresh=System.nanoTime()+REFRESH_NS;
-        lastHealthUpdate=lastManaUpdate=0;
-        ticks=lastManaTick=lastManaChange=regenPerSecond=0;
+        lastActionBar="";
+        lastActionBarAt=0;
+        ticks=lastManaTick=lastManaValue=manaPerSecond=0;
         skyblock=false;
     }
     static void tick(Minecraft client) {
@@ -47,44 +41,18 @@ public final class VisualFeatures {
         skyblock=SkyblockContext.onSkyblock(client);
         if(!skyblock || client.player==null) return;
         ticks++;
-        long now=System.nanoTime();
-        boolean refresh=now>=nextRefresh;
-        if(refresh) {
-            nextRefresh=now+REFRESH_NS;
-            refreshStats();
-        }
-        float vanillaMax=Math.max(1f,client.player.getMaxHealth());
-        float fraction=Math.clamp(client.player.getHealth()/vanillaMax,0f,1f);
-        float shield=client.player.getAbsorptionAmount();
-        int normal=Math.round(fraction*maxHealth);
-        if(pendingHealth>=0) {
-            // Hypixel reports total HP. The normal hearts give the unshielded portion.
-            // Resolve both at tick end so packets received together use the same health.
-            absorption=Math.max(0,pendingHealth-normal);
-            if(absorption==1 && pendingHealth<=maxHealth && shield==0) absorption=0;
-            health=pendingHealth-absorption;
-            pendingHealth=-1;
-        } else if(maxHealth>0) {
-            if(fraction!=healthFraction || refresh) health=normal;
-            if(shield!=nativeAbsorption) absorption=Math.round(shield*maxHealth/vanillaMax);
-        }
-        if(fraction==0) absorption=0;
-        nativeAbsorption=shield;
-        healthFraction=fraction;
+        if(ticks%20==0) refreshStats();
     }
-    private static void refreshStats() {
-        // Re-read both widgets every two seconds. A recent packet takes precedence
-        // over an API snapshot which may still be catching up.
-        var stats=StatsAPI.INSTANCE;
-        int h=stats.getHealth(),hm=stats.getMaxHealth(),m=stats.getMana(),mm=stats.getMaxMana();
-        long now=System.nanoTime();
-        if(now-lastHealthUpdate>=REFRESH_NS && h>=0 && hm>0 && (h>0 || hm!=100)) {
-            pendingHealth=h;
-            maxHealth=hm;
-        }
-        if(now-lastManaUpdate>=REFRESH_NS && m>=0 && mm>0 && (m>0 || mm!=100)) {
-            if(m!=mana || mm!=maxMana) updateMana(m,mm);
-        }
+    static void refreshStats() {
+        var api=tech.thatgravyboat.skyblockapi.api.profile.StatsAPI.INSTANCE;
+        if(api.getMaxHealth()>0) {maxHealth=api.getMaxHealth();health=Math.min(api.getHealth(),maxHealth);}
+        if(api.getMaxMana()>0) updateMana(api.getMana(),api.getMaxMana(),api.getOverflowMana());
+    }
+    static void healthUpdate(int current,int max) {
+        if(max>0) {maxHealth=max;health=Math.min(current,max);}
+    }
+    static void manaUpdate(int current,int max) {
+        if(max>0) updateMana(current,max,0);
     }
     public static boolean hideParticles() {return skyblock && !UnsClient.STATS.flag("particles",false);}
     private static int number(String s) {
@@ -95,53 +63,46 @@ public final class VisualFeatures {
     }
     public static void actionBar(String text) {
         var client=Minecraft.getInstance();
-        if(client.player==null || text.indexOf('/')<0) return;
-        // The first status packet can precede the sidebar on an island change.
+        if(client.player==null || text.indexOf('/')<0 || !SkyblockContext.onSkyblock(client)) return;
         syncWorld(client);
+        long now=System.currentTimeMillis();
+        if(text.equals(lastActionBar) && lastActionBarAt+337>now) return;
+        lastActionBar=text;
+        lastActionBarAt=now;
         String plain=clean(text);
-        var h=HEALTH.matcher(plain);
-        if(h.find()) {
-            int value=number(h.group(1)),max=number(h.group(2));
-            healthUpdate(value,max);
+        var sections=SECTIONS.matcher(plain);
+        while(sections.find()) {
+            String part=sections.group();
+            var h=HEALTH_STATUS.matcher(part);
+            if(h.matches()) {
+                int value=number(h.group("health")),max=number(h.group("max"));
+                if(value>=0&&max>0) {
+                    float playerMax=Math.max(1f,client.player.getMaxHealth());
+                    absorption=Math.max(0,value-(int)(client.player.getHealth()*max/playerMax));
+                    maxHealth=max;
+                    health=Math.min(value,max);
+                }
+                continue;
+            }
+            var m=MANA_STATUS.matcher(part);
+            if(m.matches()) {
+                int value=number(m.group("mana")),max=number(m.group("max"));
+                int overflow=m.group("overflow")==null?0:number(m.group("overflow"));
+                if(value>=0&&max>0) updateMana(value,max,Math.max(0,overflow));
+            }
         }
-        var m=MANA.matcher(plain);
-        if(m.find()) {
-            int value=number(m.group(1)),max=number(m.group(2));
-            manaUpdate(value,max);
-        }
     }
-    static void healthUpdate(int value,int max) {
-        var client=Minecraft.getInstance();
-        if(client.player==null || client.level==null || value<0 || max<=0) return;
-        syncWorld(client);
-        pendingHealth=value;
-        maxHealth=max;
-        lastHealthUpdate=System.nanoTime();
-    }
-    static void manaUpdate(int value,int max) {
-        var client=Minecraft.getInstance();
-        if(client.player==null || client.level==null || value<0 || max<=0) return;
-        syncWorld(client);
-        updateMana(value,max);
-        lastManaUpdate=System.nanoTime();
-    }
-    private static void updateMana(int value,int max) {
-        int elapsed=ticks-lastManaChange;
-        if(max!=maxMana) regenPerSecond=0;
-        else if(value>mana && value<max && elapsed>=10 && elapsed<=40)
-            regenPerSecond=Math.round((value-mana)*20f/elapsed);
-        if(value!=mana || max!=maxMana) lastManaChange=ticks;
+    private static void updateMana(int value,int max,int overflow) {
+        int elapsed=ticks-lastManaTick;
+        if(max!=maxMana) manaPerSecond=0;
+        else if(value>lastManaValue && value<max && elapsed>0)
+            manaPerSecond=Math.max(value-lastManaValue,0);
+        if(value!=lastManaValue || max!=maxMana) lastManaTick=ticks;
+        lastManaValue=value;
         mana=value;
         maxMana=max;
-        lastManaTick=ticks;
     }
-    private static int displayedMana() {
-        // Bridge short gaps when another status temporarily replaces the mana widget.
-        // Leave a little room for packet jitter before showing an estimate.
-        int seconds=(ticks-lastManaTick-5)/20;
-        if(mana>=maxMana || seconds<=0) return mana;
-        return (int)Math.min(maxMana,mana+(long)regenPerSecond*seconds);
-    }
+    private static int displayedMana() { return mana; }
     public static Component filterActionBar(Component message) {
         if(!bars()) return message;
         String plain=message.getString();
@@ -149,7 +110,8 @@ public final class VisualFeatures {
         var sections=SECTIONS.matcher(plain);
         while(sections.find()) {
             String part=clean(sections.group());
-            if(HEALTH.matcher(part).find() || MANA.matcher(part).find() || part.matches(".*[❈\\uE008].*")) {
+            if(HEALTH_STATUS.matcher(part).matches() || MANA_STATUS.matcher(part).matches()
+                || part.matches(".*[❈\\uE008].*")) {
                 int end=sections.end();
                 while(end<plain.length() && plain.charAt(end)==' ') end++;
                 Arrays.fill(remove,sections.start(),end,true);
@@ -175,7 +137,7 @@ public final class VisualFeatures {
         return skyblock && UnsClient.STATS.flag("bars",false) && Minecraft.getInstance().player!=null;
     }
     static void renderBars(GuiGraphicsExtractor g,net.minecraft.client.DeltaTracker delta) {
-        if(!bars() || Minecraft.getInstance().gui.screen()!=null) return;
+        if(!bars()) return;
         Ui.theme(UnsClient.STATS.option("uiTheme",Ui.DEFAULT_THEME,Ui.THEMES.length));
         for(int i=3;i<5;i++) {
             var b=HudLayout.bounds(i,g.guiWidth(),g.guiHeight(),91,15);
@@ -183,6 +145,7 @@ public final class VisualFeatures {
         }
     }
     static void drawStatus(GuiGraphicsExtractor g,HudLayout.Bounds b,int index,boolean preview) {
+        HudStyle.use(13);
         boolean hp=index==3;
         boolean sample=preview && (hp?maxHealth:maxMana)==0;
         int value=hp?health:displayedMana(), max=hp?maxHealth:maxMana;
@@ -195,7 +158,7 @@ public final class VisualFeatures {
         int shield=hp?(sample?360:absorption):0;
         if(hp && maxHealth<=0 && !sample && player!=null) shield=Math.round(player.getAbsorptionAmount());
         bar(g,sample?(hp?2387:1610):value,
-            sample?3000:max,shield,hp?"❤":"✎",!hp && !sample && value!=mana,
+            sample?3000:max,shield,hp?"❤":"✎",!hp && !sample && ticks-lastManaTick>30,
             color(UnsClient.STATS.option(hp?"healthColor":"manaColor",hp?2:4,PALETTE.length)));
         pose.popMatrix();
     }

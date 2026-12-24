@@ -1,0 +1,116 @@
+package dev.uns.client;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Pattern;
+
+/** Local visual terminal hints based on Skyblocker's Dungeon terminal rules (LGPL-3.0-or-later). */
+public final class DungeonTerminals {
+    private static final Pattern PREFIX = Pattern.compile("What starts with: '([A-Z])'\\?", Pattern.CASE_INSENSITIVE);
+    private static final Pattern COLOR = Pattern.compile("Select all the ([A-Z ]+) items!", Pattern.CASE_INSENSITIVE);
+    private static final DyeColor[] CYCLE = {DyeColor.RED, DyeColor.ORANGE, DyeColor.YELLOW, DyeColor.GREEN, DyeColor.BLUE};
+    private static final Map<Integer, Hint> hints = new HashMap<>();
+    private static AbstractContainerScreen<?> activeScreen;
+    private record Hint(int color, String clicks) {}
+
+    public static void update(AbstractContainerScreen<?> screen) {
+        if (activeScreen != null) hints.clear();
+        activeScreen = null;
+        if (!DungeonTools.enabled() || !DungeonTools.TERMINALS.enabled() || DungeonTools.providerReady()
+            || !(screen.getMenu() instanceof ChestMenu menu) || !SkyblockContext.onSkyblock(Minecraft.getInstance())) return;
+        String title = screen.getTitle().getString().strip();
+        int slots = menu.getRowCount() * 9;
+        if (title.equals("Click in order!")) {
+            var remaining = new ArrayList<Slot>();
+            for (int i = 0; i < slots; i++) {
+                Slot slot = menu.getSlot(i);
+                if (slot.getItem().is(Items.STAINED_GLASS_PANE.red())) remaining.add(slot);
+            }
+            remaining.sort(Comparator.comparingInt(slot -> slot.getItem().getCount()));
+            for (int i = 0; i < Math.min(3, remaining.size()); i++) {
+                hints.put(remaining.get(i).index, new Hint(((224 - i * 64) << 24) | 0x4060ff, ""));
+            }
+        } else if (title.equals("Change all to same color!")) {
+            cycleHints(menu, slots);
+        } else {
+            var prefix = PREFIX.matcher(title);
+            var color = COLOR.matcher(title);
+            boolean lights = title.equals("Correct all the panes!");
+            String letter = prefix.matches() ? prefix.group(1).toUpperCase(Locale.ROOT) : "";
+            String dye = color.matches() ? color.group(1).toLowerCase(Locale.ROOT).replace(' ', '_') : "";
+            if (!lights && letter.isEmpty() && dye.isEmpty()) return;
+            for (int i = 0; i < slots; i++) {
+                ItemStack item = menu.getSlot(i).getItem();
+                if (item.isEmpty() || item.hasFoil()) continue;
+                String id = BuiltInRegistries.ITEM.getKey(item.getItem()).getPath();
+                boolean matches = lights ? item.is(Items.STAINED_GLASS_PANE.red())
+                    : !letter.isEmpty() ? item.getHoverName().getString().toUpperCase(Locale.ROOT).startsWith(letter)
+                    : matchesDye(id, dye);
+                if (matches) hints.put(i, new Hint(0x8855ff66, ""));
+            }
+        }
+        activeScreen = screen;
+    }
+
+    private static boolean matchesDye(String id, String dye) {
+        return id.equals(dye + "_dye") || id.equals(dye + "_wool") || id.equals(dye + "_terracotta")
+            || id.equals(dye + "_stained_glass") || (dye.equals("white") && id.equals("bone_meal"))
+            || (dye.equals("black") && id.equals("ink_sac")) || (dye.equals("brown") && id.equals("cocoa_beans"))
+            || (dye.equals("blue") && id.equals("lapis_lazuli"));
+    }
+
+    private static void cycleHints(ChestMenu menu, int slots) {
+        int[] counts = new int[CYCLE.length];
+        var colors = new HashMap<Integer, Integer>();
+        for (int slot = 0; slot < slots; slot++) {
+            ItemStack item = menu.getSlot(slot).getItem();
+            for (int color = 0; color < CYCLE.length; color++) {
+                if (item.is(Items.STAINED_GLASS_PANE.pick(CYCLE[color]))) {
+                    counts[color]++;
+                    colors.put(slot, color);
+                    break;
+                }
+            }
+        }
+        int target = 0;
+        for (int candidate = 1; candidate < counts.length; candidate++) {
+            if (counts[candidate] > counts[target]) target = candidate;
+        }
+        for (var slot : colors.entrySet()) {
+            int clicks = clicks(slot.getValue(), target);
+            if (clicks != 0) {
+                hints.put(slot.getKey(), new Hint(0x7755aaff, (clicks > 0 ? "+" : "") + clicks));
+            }
+        }
+    }
+
+    private static int clicks(int color, int target) {
+        int forward = Math.floorMod(target - color, CYCLE.length);
+        return forward <= CYCLE.length / 2 ? forward : forward - CYCLE.length;
+    }
+
+    public static void draw(GuiGraphicsExtractor graphics, AbstractContainerScreen<?> screen, Slot slot) {
+        if (screen != activeScreen) return;
+        Hint hint = hints.get(slot.index);
+        if (hint == null) return;
+        graphics.fill(slot.x, slot.y, slot.x + 16, slot.y + 16, hint.color());
+        if (!hint.clicks().isEmpty()) {
+            graphics.text(Minecraft.getInstance().font, hint.clicks(), slot.x + 1, slot.y + 1, 0xffffcc55, true);
+        }
+    }
+
+    private DungeonTerminals() {}
+}

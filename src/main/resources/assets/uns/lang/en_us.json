@@ -4,6 +4,7 @@
   "key.uns.open_gui": "Open Uns GUI",
   "key.uns.auto_click": "Auto Clicker (hold)",
   "key.uns.freelook": "Toggle Freelook",
-  "key.uns.item_lock": "Lock Held Item",
-  "key.uns.item_search": "Open Item Search"
+  "key.uns.item_search": "Open Item Search",
+  "key.uns.zoom": "Zoom (hold)",
+  "key.uns.chat_peek": "Chat Peek (hold)"
 }

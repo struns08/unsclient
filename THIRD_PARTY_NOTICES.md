@@ -9,6 +9,10 @@ Relevant upstream files include `MetalDetector.java`, `CrystalsChestHighlighter.
 The adaptations in `CommissionMarkers.java` and `Slayers.java` are provided in source
 form. The upstream license is included in `licenses/Skyblocker-LGPL-3.0.txt`.
 
+The visual terminal hints in `DungeonTerminals.java` adapt rules from Skyblocker's
+`skyblock/dungeon/terminal` package under the same license. The Dungeons module
+uses the installed Skyblocker mod for its original world solvers and secret waypoints.
+
 # NotEnoughUpdates item repository
 
 The bundled item names, descriptions, recipe data, and sack membership index

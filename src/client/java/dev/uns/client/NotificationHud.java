@@ -39,6 +39,8 @@ final class NotificationHud {
     private static final Notice PREVIEW_NOTICE=new Notice(PREVIEW,new ItemStack(Items.POISONOUS_POTATO),0,1000,1f);
     private static final Notice FUEL_SAMPLE=new Notice(Component.literal("DRILL FUEL! 10% fuel remaining"),
         new ItemStack(Items.DIAMOND_PICKAXE),0,1000,1f);
+    private static final Notice EVENT_SAMPLE=new Notice(Component.literal("DON EXPRESSO LEAVING! Don Expresso leaves in 1 minute"),
+        new ItemStack(Items.CLOCK),0,1000,1f);
     private static Notice fuel;
 
     private NotificationHud() {}
@@ -46,7 +48,8 @@ final class NotificationHud {
     static void show(Component message,ItemStack stack,int durationMillis) {
         if(durationMillis<=0) return;
         if(notices.size()>=3) notices.removeFirst().close();
-        notices.addLast(new Notice(message.copy(),stack.copy(),System.currentTimeMillis(),durationMillis,requestedScale()));
+        float scale=styleModule(title(message))==23?1f:requestedScale();
+        notices.addLast(new Notice(message.copy(),stack.copy(),System.currentTimeMillis(),durationMillis,scale));
     }
 
     static void showDrop(Component message,ItemStack stack,int durationMillis,String key,long amount) {
@@ -90,6 +93,15 @@ final class NotificationHud {
     static HudLayout.Bounds fuelBounds(int w,int h) {
         return HudLayout.bounds(10,w,h,PANEL_WIDTH,CARD_HEIGHT);
     }
+    static HudLayout.Bounds eventBounds(int w,int h) {
+        HudStyle.use(23);
+        return HudLayout.bounds(16,w,h,cardWidth(EVENT_SAMPLE),CARD_HEIGHT);
+    }
+    static void renderEventPreview(GuiGraphicsExtractor graphics,HudLayout.Bounds bounds) {
+        long now=System.currentTimeMillis();EVENT_SAMPLE.start=now-300;
+        HudStyle.use(23);
+        draw(graphics,bounds,List.of(EVENT_SAMPLE),now,cardWidth(EVENT_SAMPLE));
+    }
 
     static void renderFuelPreview(GuiGraphicsExtractor graphics,HudLayout.Bounds bounds) {
         long now=System.currentTimeMillis();
@@ -118,6 +130,15 @@ final class NotificationHud {
             if(now-notice.start>=notice.duration) {iterator.remove();notice.close();}
         }
         List<Notice> visible=new ArrayList<>(notices.reversed());
+        List<Notice> eventNotices=visible.stream().filter(n->styleModule(title(n.message))==23).toList();
+        if(!eventNotices.isEmpty()) {
+            HudStyle.use(23);
+            int eventWidth=eventNotices.stream().mapToInt(n->cardWidth(n)).max().orElse(PANEL_WIDTH);
+            int eventHeight=eventNotices.size()*CARD_HEIGHT+(eventNotices.size()-1)*7;
+            var eventBounds=HudLayout.bounds(16,graphics.guiWidth(),graphics.guiHeight(),eventWidth,eventHeight);
+            draw(graphics,eventBounds,eventNotices,now,eventWidth);
+        }
+        visible=visible.stream().filter(n->styleModule(title(n.message))!=23).toList();
         if(visible.isEmpty()) return;
         int baseWidth=panelWidth(visible),baseHeight=panelHeight(visible.size());
         var bounds=HudLayout.bounds(6,graphics.guiWidth(),graphics.guiHeight(),baseWidth,baseHeight);
@@ -143,7 +164,7 @@ final class NotificationHud {
 
     static int previewWidth() { return panelWidth(List.of(PREVIEW_NOTICE)); }
     static int previewHeight() { return panelHeight(1); }
-    static void closePreview() { PREVIEW_NOTICE.close(); FUEL_SAMPLE.close(); }
+    static void closePreview() { PREVIEW_NOTICE.close(); FUEL_SAMPLE.close(); EVENT_SAMPLE.close(); }
 
     private static String title(Component message) {
         String raw=message.getString().replaceAll("§.","").strip();
@@ -211,6 +232,7 @@ final class NotificationHud {
         float yOffset=0;
         boolean motion=UnsClient.STATS.flag("uiAnimations",true);
         for(Notice notice:visible) {
+            HudStyle.use(styleModule(title(notice.message)));
             float scale=notice.scale*layoutScale;
             float age=now-notice.start;
             float enter=motion?Math.min(1,age/220f):1,exit=motion?Math.min(1,(notice.duration-age)/350f):1;
@@ -235,8 +257,18 @@ final class NotificationHud {
         }
     }
 
+    private static int styleModule(String heading) {
+        String text=heading.toLowerCase(Locale.ROOT);
+        if(text.contains("fuel")) return 27;
+        if(text.contains("fetchur")) return 4;
+        if(text.contains("puzzler")) return 5;
+        if(text.contains("fire sale")) return 25;
+        if(text.contains("expresso") || text.contains("event")) return 23;
+        if(text.contains("ability") || text.contains("pickobulus")) return 16;
+        return 21;
+    }
     private static void prepareTexture(Notice notice,int width,int accent) {
-        String key=width+"|"+accent;
+        String key=width+"|"+accent+"|"+HudStyle.design();
         if(key.equals(notice.textureKey)) return;
         notice.texture.resize(width*2,CARD_HEIGHT*2);
         notice.canvas.begin(notice.texture.pixels(),width*2,CARD_HEIGHT*2,2);

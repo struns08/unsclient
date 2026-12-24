@@ -14,7 +14,7 @@ public final class UpdateInstaller {
     private UpdateInstaller() {}
 
     public static void main(String[] args) {
-        if(args.length!=4) {
+        if(args.length!=4 && args.length!=5) {
             System.err.println("Expected process ID, old mod JAR path, staged update path, and new mod JAR path.");
             return;
         }
@@ -24,6 +24,16 @@ public final class UpdateInstaller {
             Path staged=Path.of(args[2]);
             Path destination=Path.of(args[3]);
             waitForGame(processId);
+            if(args.length==5) {
+                java.util.Properties plan=new java.util.Properties();
+                try(var input=Files.newInputStream(Path.of(args[4]))) {plan.load(input);}
+                Path parent=target.toAbsolutePath().normalize().getParent();
+                target=Path.of(plan.getProperty("target")).toAbsolutePath().normalize();
+                staged=Path.of(plan.getProperty("staged")).toAbsolutePath().normalize();
+                destination=Path.of(plan.getProperty("destination")).toAbsolutePath().normalize();
+                if(!parent.equals(target.getParent()) || !parent.equals(staged.getParent())
+                        || !parent.equals(destination.getParent())) throw new IOException("Update paths changed directories.");
+            }
             replaceJar(target,staged,destination);
         } catch(InterruptedException ex) {
             Thread.currentThread().interrupt();

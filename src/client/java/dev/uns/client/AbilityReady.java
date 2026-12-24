@@ -13,24 +13,31 @@ import net.minecraft.world.item.Items;
 /** Local notifications for mining ability cooldown messages. */
 public final class AbilityReady {
     static final String[] SOUNDS={"Off","Pling","Chime","Bell","Level up","XP orb","Harp","Bit","Beacon","Allay"};
-    private static final Pattern READY=Pattern.compile("(Pickobulus|Mining Speed Boost|Maniac Miner) is now available!$");
+    private static final Pattern READY=Pattern.compile("^(?:Your )?(Pickobulus|Mining Speed Boost|Maniac Miner)(?: ability)? is now available!$",Pattern.CASE_INSENSITIVE);
+    private static final Pattern USED=Pattern.compile("^You used your (Pickobulus|Mining Speed Boost|Maniac Miner) Pickaxe Ability!$",Pattern.CASE_INSENSITIVE);
     private static String ability="";
     private static long started;
-    private static boolean pickobulusAnnounced;
+    private static final java.util.Set<String> announced=new java.util.HashSet<>();
+    static void reset() {announced.clear();ability="";started=0;}
+    static void coolingDown(String name) {
+        if(name.isEmpty()) announced.clear();
+        else announced.remove(name.toLowerCase(Locale.ROOT));
+        if(name.isEmpty() || ability.equalsIgnoreCase(name)) ability="";
+    }
     static void chat(String raw) {
-        var match=READY.matcher(raw.replaceAll("§.","").strip());
+        String plain=raw.replaceAll("§.","").strip();
+        var used=USED.matcher(plain);
+        if(used.matches()) {coolingDown(used.group(1));return;}
+        var match=READY.matcher(plain);
         if(!match.find()) return;
+        AbilityCooldownHud.abilityReady(match.group(1));
         ready(match.group(1));
     }
-    static void pickobulusCoolingDown() {pickobulusAnnounced=false;}
-    static void ready(String readyAbility) {
+    private static void ready(String readyAbility) {
         if(!UnsClient.STATS.flag("abilityReady",false)) return;
         var client=Minecraft.getInstance();
         if(client.player==null || !SkyblockContext.onSkyblock(client)) return;
-        if(readyAbility.equalsIgnoreCase("Pickobulus")) {
-            if(pickobulusAnnounced) return;
-            pickobulusAnnounced=true;
-        }
+        if(!announced.add(readyAbility.toLowerCase(Locale.ROOT))) return;
         ability=UnsClient.STATS.flag("abilityTitle",!UnsClient.STATS.flag("abilityCard",false))
             ?readyAbility:"";
         started=System.currentTimeMillis();
@@ -64,6 +71,7 @@ public final class AbilityReady {
     }
     static int volumePercent() { return (UnsClient.STATS.option("abilityVolume",2,12)+1)*25; }
     static void render(GuiGraphicsExtractor g,DeltaTracker delta) {
+        HudStyle.use(16);
         var client=Minecraft.getInstance();
         if(!UnsClient.STATS.flag("abilityReady",false)
             || !UnsClient.STATS.flag("abilityTitle",!UnsClient.STATS.flag("abilityCard",false))
@@ -84,7 +92,6 @@ public final class AbilityReady {
         pose.translate(g.guiWidth()/2f,g.guiHeight()*.37f);
         pose.scale(scale,scale);
         int x=-client.font.width(label)/2;
-        HudFont.draw(g,client.font,label,x+1,1,(alpha<<24)|0x211810,false);
         HudFont.draw(g,client.font,label,x,0,(alpha<<24)|(color&0xffffff),true);
         pose.popMatrix();
     }

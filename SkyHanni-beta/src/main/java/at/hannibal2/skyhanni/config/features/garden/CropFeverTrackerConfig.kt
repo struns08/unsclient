@@ -1,0 +1,76 @@
+package at.hannibal2.skyhanni.config.features.garden
+
+import at.hannibal2.skyhanni.config.FeatureToggle
+import at.hannibal2.skyhanni.config.core.config.Position
+import at.hannibal2.skyhanni.config.features.misc.tracker.garden.GardenIndividualItemTrackerConfig
+import com.google.gson.annotations.Expose
+import io.github.notenoughupdates.moulconfig.annotations.Accordion
+import io.github.notenoughupdates.moulconfig.annotations.ConfigEditorBoolean
+import io.github.notenoughupdates.moulconfig.annotations.ConfigEditorDraggableList
+import io.github.notenoughupdates.moulconfig.annotations.ConfigLink
+import io.github.notenoughupdates.moulconfig.annotations.ConfigOption
+import io.github.notenoughupdates.moulconfig.observer.Property
+
+class CropFeverTrackerConfig {
+    @Expose
+    @ConfigOption(name = "Enabled", desc = "Track your crop fever drops.")
+    @ConfigEditorBoolean
+    @FeatureToggle
+    var enabled: Boolean = true
+
+    @Expose
+    @ConfigOption(name = "Only Show With Enchant", desc = "Only show when holding a farming with the crop fever enchant.")
+    @ConfigEditorBoolean
+    @FeatureToggle
+    var onlyWithTool: Boolean = true
+
+    @Expose
+    @ConfigOption(name = "Only Show During Fever", desc = "Only show during a crop fever.")
+    @ConfigEditorBoolean
+    var onlyDuringFever: Boolean = true
+
+    @Expose
+    @ConfigOption(
+        name = "Tracker Text",
+        desc = "Drag text to change the appearance of the overlay.\n"
+    )
+    @ConfigEditorDraggableList
+    val text: Property<MutableList<CropFeverTrackerTextEntry>> = Property.of(
+        mutableListOf(
+            CropFeverTrackerTextEntry.TITLE,
+            CropFeverTrackerTextEntry.RNG_DROPS,
+            CropFeverTrackerTextEntry.SPACER_2,
+            CropFeverTrackerTextEntry.ITEM_DROPS,
+            CropFeverTrackerTextEntry.FEVER_AMOUNT,
+            CropFeverTrackerTextEntry.TOTAL_BLOCKS,
+            CropFeverTrackerTextEntry.TOTAL_PROFIT
+        )
+    )
+
+    enum class CropFeverTrackerTextEntry(private val displayName: String) {
+        TITLE("§6Crop Fever Tracker"),
+        RNG_DROPS("§r- §e17x §a§lUNCOMMON DROP\n§r- §e6x §9§lRARE DROP\n§r- §e1x §d§lCRAZY RARE DROP"),
+        ITEM_DROPS("§r120x §aEnchanted Melon Slice §61.8m\n§r3x §9Enchanted Melon Block §6150k"),
+        FEVER_AMOUNT("§rTotal Crop Fevers: §e5"),
+        FEVER_DURATION("§rCrop Fever Duration: §b4m 32s"),
+        TOTAL_BLOCKS("§rTotal Blocks Broken: §e12,123"),
+        TOTAL_PROFIT("§rTotal Profit: §618m"),
+        SPACER_1(" "),
+        SPACER_2(" "),
+        ;
+
+        override fun toString() = displayName
+    }
+
+    @Expose
+    @ConfigOption(
+        name = "Tracker Settings",
+        desc = ""
+    )
+    @Accordion
+    val perTrackerConfig: GardenIndividualItemTrackerConfig = GardenIndividualItemTrackerConfig()
+
+    @Expose
+    @ConfigLink(owner = CropFeverTrackerConfig::class, field = "enabled")
+    val position: Position = Position(80, 20)
+}

@@ -32,7 +32,7 @@ final class CopyMessage {
         var chat=client.gui.hud.getChat();
         var access=(ChatComponentAccessor)chat;
         // Match the focused chat renderer's scaled origin, bottom margin and line spacing.
-        float scale=client.options.chatScale().get().floatValue();
+        float scale=(float)CustomChat.scale();
         if(scale<=0) return true;
         int bottom=(int)Math.floor((screen.height-40)/scale);
         double x=event.x()/scale-4;

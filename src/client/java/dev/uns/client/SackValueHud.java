@@ -7,20 +7,21 @@ import java.util.ArrayList;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
-import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import dev.uns.client.mixin.ContainerSlotClickAccessor;
+import dev.uns.client.mixin.ScreenWidgetAccessor;
 
 /** Movable inventory overlay. All coordinates, including clicks, use the HUD editor scale. */
 public final class SackValueHud {
@@ -35,10 +36,12 @@ public final class SackValueHud {
     private boolean byItem;
     private int scroll, state=-1;
     private long refreshAt;
+    private SearchField input;
     private static SackValueHud active;
     private static boolean consumeRelease;
+    private static String pendingSack="";
     private static String query="";
-    private static boolean searchFocused,selectAll;
+    private static boolean searchFocused;
 
     static void init() {
         ScreenEvents.AFTER_INIT.register((client,screen,width,height)->{
@@ -48,10 +51,8 @@ public final class SackValueHud {
             if(!overview && !title.endsWith(" sack")) {query="";searchFocused=false;return;}
             var panel=new SackValueHud(container,overview);
             ScreenEvents.afterForeground(screen).register(panel::render);
-            ScreenEvents.remove(screen).register(s->{if(active==panel) active=null;searchFocused=false;selectAll=false;});
+            ScreenEvents.remove(screen).register(s->{if(active==panel) active=null;searchFocused=false;});
             ScreenMouseEvents.allowMouseScroll(screen).register((s,x,y,h,v)->panel.scroll(x,y,v));
-            ScreenKeyboardEvents.allowKeyPress(screen).register((s,e)->panel.key(e));
-            ScreenKeyboardEvents.allowCharType(screen).register((s,e)->panel.character(e));
         });
     }
 
@@ -72,6 +73,27 @@ public final class SackValueHud {
     private SackValueHud(AbstractContainerScreen<?> screen,boolean overview) {
         this.screen=screen;
         this.overview=overview;
+        var initial=bounds(screen.width,screen.height,0);
+        input=new SearchField(screen,Minecraft.getInstance().font,initial.x(),initial.y(),1,1,Component.literal("Search sacks"));
+        input.setMaxLength(80);
+        input.setResponder(this::setQuery);
+        ((ScreenWidgetAccessor)screen).uns$addRenderableWidget(input);
+    }
+
+    private static final class SearchField extends EditBox {
+        private final Screen parent;
+        SearchField(Screen parent,net.minecraft.client.gui.Font font,int x,int y,int width,int height,Component label) {
+            super(font,x,y,width,height,label);
+            this.parent=parent;
+            setBordered(false);
+            setTextColor(0);
+            setTextShadow(false);
+        }
+        @Override public void extractWidgetRenderState(GuiGraphicsExtractor g,int mouseX,int mouseY,float delta) {}
+        @Override public boolean keyPressed(KeyEvent event) {
+            if(isFocused()&&event.key()==InputConstants.KEY_ESCAPE) {setFocused(false);parent.setFocused(null);return true;}
+            return super.keyPressed(event)||isFocused();
+        }
     }
 
     private boolean enabled() {
@@ -92,33 +114,6 @@ public final class SackValueHud {
         return filtered;
     }
 
-    private boolean key(KeyEvent event) {
-        if(!enabled() || !searchFocused) return true;
-        int key=event.key();
-        if(key==InputConstants.KEY_ESCAPE || key==InputConstants.KEY_RETURN) {searchFocused=false;selectAll=false;return false;}
-        if(event.hasControlDown() && key==InputConstants.KEY_A) {selectAll=true;return false;}
-        if(event.hasControlDown() && key==InputConstants.KEY_C) {
-            if(selectAll) Minecraft.getInstance().keyboardHandler.setClipboard(query);
-            return false;
-        }
-        if(event.hasControlDown() && key==InputConstants.KEY_V) {
-            String paste=Minecraft.getInstance().keyboardHandler.getClipboard().replaceAll("[\\p{Cntrl}]","");
-            setQuery((selectAll?"":query)+paste);selectAll=false;return false;
-        }
-        if(key==InputConstants.KEY_BACKSPACE || key==InputConstants.KEY_DELETE) {
-            if(selectAll) setQuery("");
-            else if(!query.isEmpty()) setQuery(query.substring(0,query.offsetByCodePoints(query.length(),-1)));
-            selectAll=false;
-        }
-        return false;
-    }
-    private boolean character(CharacterEvent event) {
-        if(!enabled() || !searchFocused) return true;
-        if(!Character.isISOControl(event.codepoint())) {
-            setQuery((selectAll?"":query)+event.codepointAsString());selectAll=false;
-        }
-        return false;
-    }
     private void setQuery(String value) {
         query=value.length()>80?value.substring(0,80):value;
         scroll=0;
@@ -144,15 +139,18 @@ public final class SackValueHud {
 
     private boolean click(Screen current,MouseButtonEvent e) {
         if(e.button()!=InputConstants.MOUSE_BUTTON_LEFT || bounds==null || !enabled()) return true;
-        if(!bounds.contains(e.x(),e.y())) {searchFocused=false;selectAll=false;return true;}
+        if(!bounds.contains(e.x(),e.y())) {searchFocused=false;input.setFocused(false);current.setFocused(null);return true;}
         double x=(e.x()-bounds.x())*WIDTH/bounds.width();
         double y=(e.y()-bounds.y())*height(rows().size())/bounds.height();
         if(y>=SEARCH_Y && y<SEARCH_Y+SEARCH_H) {
-            if(x>=WIDTH-23) {setQuery("");selectAll=false;}
+            if(x>=WIDTH-23) input.setValue("");
             searchFocused=true;
+            input.setFocused(true);
+            current.setFocused(input);
+            input.mouseClicked(e,false);
             return false;
         }
-        searchFocused=false;selectAll=false;
+        searchFocused=false;input.setFocused(false);current.setFocused(null);
         if(!overview) return false;
         if(y>=0 && y<25 && x>=WIDTH-108 && x<WIDTH) {
             byItem=x>=WIDTH-54;
@@ -193,17 +191,33 @@ public final class SackValueHud {
             state=nextState;
             refreshAt=now+400_000_000L;
         }
+        if(overview&&!pendingSack.isBlank()) {
+            for(var row:view.sacks()) if(row.target()!=null&&SackValues.sameSack(row.target().id(),pendingSack)) {
+                SackValues.Target target=row.target();pendingSack="";open(current,target);break;
+            }
+        }
         var rows=rows();
         scroll=Math.clamp(scroll,0,Math.max(0,rows.size()-VISIBLE));
         bounds=bounds(screen.width,screen.height,rows.size());
+        updateInputBounds(rows.size());
+        searchFocused=input.isFocused();
         int localY=bounds.contains(mx,my)?(my-bounds.y())*height(rows.size())/bounds.height():-1;
         draw(g,bounds,rows,view.total(),overview,byItem,scroll,localY,query,searchFocused);
+    }
+
+    private void updateInputBounds(int count) {
+        int h=height(count);
+        input.setX(bounds.x()+Math.round(bounds.width()*8f/WIDTH));
+        input.setY(bounds.y()+Math.round(bounds.height()*SEARCH_Y/(float)h));
+        input.setWidth(Math.max(1,Math.round(bounds.width()*(WIDTH-16f)/WIDTH)));
+        input.setHeight(Math.max(1,Math.round(bounds.height()*SEARCH_H/(float)h)));
     }
 
     private static int height(int count) {
         return count==0?89:TOP+Math.min(VISIBLE,count)*ROW+6;
     }
     static int fullHeight() { return height(VISIBLE); }
+    static void openSack(String id) { pendingSack=id==null?"":id; }
     private static HudLayout.Bounds bounds(int w,int h,int count) {
         // Anchor to the full editor rectangle so shorter lists don't move the header.
         var full=HudLayout.bounds(9,w,h,WIDTH,fullHeight());
@@ -214,9 +228,10 @@ public final class SackValueHud {
 
     private static void draw(GuiGraphicsExtractor g,HudLayout.Bounds b,List<SackValues.Row> rows,
                              long total,boolean overview,boolean byItem,int offset,int mouseY,String search,boolean focused) {
+        HudStyle.use(33);
         Ui.theme(UnsClient.STATS.option("uiTheme",Ui.DEFAULT_THEME,Ui.THEMES.length));
         int h=height(rows.size()),accent=Ui.ACCENT;
-        String key=h+"/"+accent+"/"+overview+"/"+byItem;
+        String key=h+"/"+accent+"/"+overview+"/"+byItem+"|"+HudStyle.design();
         if(!key.equals(paintKey)) {
             PANEL.resize(WIDTH*3,h*3);
             CANVAS.begin(PANEL.pixels(),WIDTH*3,h*3,3);

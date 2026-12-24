@@ -295,6 +295,7 @@ public final class MiningFeatures {
         private Component[] labels,amounts;
         private int[] amountColors;
         private boolean mapPanel;
+        private int hudModule;
         Panel(String id) { texture=new DashboardTexture(id); }
         int width() { return width; }
         int height() { return height; }
@@ -306,6 +307,7 @@ public final class MiningFeatures {
         }
         void finish() { canvas.end();texture.upload(); }
         void drawAt(GuiGraphicsExtractor g,HudLayout.Bounds b) {
+            HudStyle.use(hudModule);
             texture.draw(g,b.x(),b.y(),b.width(),b.height());
             var pose=g.pose();
             pose.pushMatrix();
@@ -324,7 +326,8 @@ public final class MiningFeatures {
             if(mapPanel) MAP.draw(g,b);
         }
         void prepareMap() {
-            String mapKey="regional-map|"+Ui.ACCENT+"|"+HudFont.selection();
+            hudModule=8;HudStyle.use(hudModule);
+            String mapKey="regional-map|"+Ui.ACCENT+"|"+HudFont.selection()+"|"+HudStyle.design();
             if(mapKey.equals(signature)) return;
             mapPanel=true;
             accent=Ui.ACCENT;
@@ -337,10 +340,11 @@ public final class MiningFeatures {
             place(g,kind,anchor,occupied);
         }
         void prepareRows(int kind,String title,String[] names,String[] values) {
+            hudModule=kind==0?6:7;HudStyle.use(hudModule);
             int colorIndex=UnsClient.STATS.option(kind==0?"commissionHudColor":"powderHudColor",7,
                 VisualFeatures.PALETTE.length);
             accent=VisualFeatures.color(colorIndex);
-            String key=title+Arrays.toString(names)+Arrays.toString(values)+"|"+accent+"|"+HudFont.selection();
+            String key=title+Arrays.toString(names)+Arrays.toString(values)+"|"+accent+"|"+HudFont.selection()+"|"+HudStyle.design();
             if(key.equals(signature)) return;
             mapPanel=false;
             var font=Minecraft.getInstance().font;

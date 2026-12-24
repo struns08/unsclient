@@ -12,7 +12,7 @@
     "minecraft": "26.3",
     "java": ">=25",
     "fabric-api": "*",
-    "skyblock-api": "4.3.4",
+    "skyblock-api": "${skyblockApiVersion}",
     "fabric-language-kotlin": ">=1.14.4+kotlin.2.5.0"
   }
 }

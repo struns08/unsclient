@@ -9,7 +9,7 @@ import net.minecraft.world.item.ItemStack;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
-/** Rarity backgrounds are confined to storage screens. */
+/** Rarity backgrounds for inventory slots and the hotbar. */
 public final class ItemRarity {
     private static final String[] NAMES={"VERY SPECIAL","SPECIAL","DIVINE","MYTHIC","LEGENDARY",
         "EPIC","RARE","UNCOMMON","COMMON","ULTIMATE","ADMIN"};
@@ -54,7 +54,22 @@ public final class ItemRarity {
             || !SkyblockContext.onSkyblock(net.minecraft.client.Minecraft.getInstance())) return;
         int color=color(stack);
         if(color<0) return;
-        drawHighlight(g,color,x,y);
+        if (!CustomHotbar.enabled()) {
+            drawHighlight(g,color,x,y);
+            return;
+        }
+        // Fit the tint inside the custom slot, including at the largest rarity setting.
+        int size = Math.min(20, 14 + 2 * UnsClient.STATS.option("raritySize", 2, 5));
+        int left = x + (16 - size) / 2;
+        int top = y + (16 - size) / 2;
+        int right = left + size;
+        int bottom = top + size;
+        int tint = 0x42000000 | color;
+        g.fill(left + 3, top, right - 3, top + 1, tint);
+        g.fill(left + 1, top + 1, right - 1, top + 3, tint);
+        g.fill(left, top + 3, right, bottom - 3, tint);
+        g.fill(left + 1, bottom - 3, right - 1, bottom - 1, tint);
+        g.fill(left + 3, bottom - 1, right - 3, bottom, tint);
     }
     private ItemRarity() {}
 }
