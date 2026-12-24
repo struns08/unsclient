@@ -12,8 +12,10 @@ The built jar is in `build/libs/`. The `-sources.jar` file is for development.
 
 ## What is included
 
-- Entity Glow outlines entities matching comma-separated names. Configure exact or partial matching and outline color in Modules.
-- Freelook toggles a detached third-person camera. Set its optional key and distance in Config, or scroll to adjust distance while active.
+- Zealot Outline (Combat) and Ghost Outline (Visuals) highlight visible mobs in The End and the Dwarven Mines. Both use Render Chest, the same library bundled by Skyblocker.
+- Visuals → Custom Outline respects walls. Custom Glow works through walls and keeps existing Entity Glow settings. Outline takes priority when both match.
+- Each module has its own color. Ghost and Zealot detection is automatic. Only Custom Glow and Custom Outline have two comma-separated lists. Match names such as `Zealot, Shellwise` (partial or exact), or exact mob types such as `enderman, minecraft:cave_spider`. A match in either list is enough.
+- Freelook orbits the player independently of player rotation. The camera passes through blocks. Set its optional key and distance in Config, or scroll to adjust distance while active.
 - Ability Ready can independently enable its local chat message, center-screen title and notification card. The title and card can appear together.
 
 - The Modules page has searchable, individually selected categories. `/uns` remembers the last page you opened locally.
@@ -23,7 +25,7 @@ The built jar is in `build/libs/`. The `-sources.jar` file is for development.
 - Ability Ready announces Pickobulus, Mining Speed Boost and Maniac Miner in local chat, with independently selectable center-screen title and shared notification card outputs.
 
 - Experimentation Solver remembers Chronomatron, Ultrasequencer and Superpairs boards. Enable it in Modules and configure incorrect-click blocking.
-- Visuals includes block destruction particles, a Ghost Highlighter marked **Coming soon**, and configurable health and mana bars. The bars hide vanilla health and hunger while enabled on SkyBlock. Particles are off on SkyBlock by default.
+- Visuals includes block destruction particles and configurable health and mana bars. The bars hide vanilla health and hunger while enabled on SkyBlock. Particles are off on SkyBlock by default.
 - Item Rarity colors item backgrounds in the player inventory, Ender Chest and backpacks on SkyBlock. Its Config menu adjusts the highlight size. Other container screens are excluded.
 - Rare Drop Alerts can filter by minimum rarity and ignore comma-separated, case-insensitive item-name fragments. Pet and crop drops count as Rare for the minimum-rarity filter. Its Config independently controls whether drops use cards, along with sound, duration and size.
 - Skill XP tracks each gain shown in the action bar, including repeated rewards of the same size.

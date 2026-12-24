@@ -2,7 +2,8 @@
 
 The commission landmark coordinates and Slayer behavior in Uns are adapted from
 Skyblocker, distributed under the GNU Lesser General Public License version 3.
-Upstream source is in `SKYBLOCKER SRC/Skyblocker-main` in this workspace.
+The [Skyblocker source snapshot](https://github.com/struns08/unsclient/tree/ebdab83/SKYBLOCKER%20SRC/Skyblocker-main)
+is available in the repository history.
 
 Relevant upstream files include `MetalDetector.java`, `CrystalsChestHighlighter.java`, `MiningLocationLabel.java`, `CommissionLabels.java`,
 `SlayerManager.java`, `SlayerType.java`, and the `skyblock/slayers` package.
@@ -12,6 +13,11 @@ form. The upstream license is included in `licenses/Skyblocker-LGPL-3.0.txt`.
 The visual terminal hints in `DungeonTerminals.java` adapt rules from Skyblocker's
 `skyblock/dungeon/terminal` package under the same license. The Dungeons module
 uses the installed Skyblocker mod for its original world solvers and secret waypoints.
+
+# Render Chest
+
+Uns bundles [Render Chest](https://github.com/AzureAaron/RenderChest) by AzureAaron
+under the Apache License 2.0. Its license is included in the nested library jar.
 
 # NotEnoughUpdates item repository
 

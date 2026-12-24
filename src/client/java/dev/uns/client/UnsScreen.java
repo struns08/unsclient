@@ -79,12 +79,11 @@ public final class UnsScreen extends Screen {
             case 9 -> UnsClient.STATS.autoClickEnabled();
             case 10 -> UnsClient.STATS.flag("experiments",false);
             case 11 -> UnsClient.STATS.flag("particles",false);
-            case 12 -> false;
+            case 12,17,28,60 -> EntityGlow.module(i).enabled();
             case 13 -> UnsClient.STATS.flag("bars",false);
             case 14 -> UnsClient.STATS.flag("rarity",false);
             case 15 -> UnsClient.STATS.flag("hideThirdPerson",false);
             case 16 -> UnsClient.STATS.flag("abilityReady",false);
-            case 17 -> UnsClient.STATS.flag("entityGlow",false);
             case 18 -> Freelook.active();
             case 19 -> UnsClient.STATS.flag("hidePlayerFire",false);
             case 20 -> UnsClient.STATS.flag("slayer",false);
@@ -95,7 +94,6 @@ public final class UnsScreen extends Screen {
             case 25 -> UnsClient.STATS.flag("fireSaleAlerts",false);
             case 26 -> false;
             case 27 -> UnsClient.STATS.flag("fuelNotifications",false);
-            case 28 -> false;
             case 29 -> UnsClient.STATS.flag("hideXpBalls",false);
             case 30 -> false;
             case 31 -> UnsClient.STATS.flag("sackNotifications",true);
@@ -632,9 +630,9 @@ public final class UnsScreen extends Screen {
     private static final String[] MODULE_NAMES={
         "","Location tracker","Commissions Markers","Emissary Markers","Fetchur Solver",
         "Puzzler Solver","Commission HUD","Powder HUD","Crystal Hollows Minimap","Auto Clicker",
-        "Experimentation Solver","Block Breaking Particles","Ghost Highlighter","Health & Mana Bars",
-        "Item Rarity","Hide Player in Third Person","Ability Ready","Entity Glow","Freelook","Hide Player Fire","Slayer Assist","Rare Drop Alerts",
-        "Ability Cooldown HUD","Event Alerts","Forge Reminder","Fire Sale Alerts","","Fuel Notifications","Zealot Glow","Hide XP Balls","","Sack Notifications","Completed Commission","Sack Value","Party Assist","Copy Message","Metal Detector Solver","Item Search","Commission Highlight","Fishing Timer","Storage Preview","Treasure Chest Solver","Pet Display","Quick Fish","Grab Crafted Items from Sacks","Drill Lore Cleanup","HOTM Helper","Custom Profit Tracker","Crafting Helper","Secret Stuff","Forge Timer","Hide Enchant Descriptions","Player Glow","Zoom","Fullbright","Held Item Visuals","Custom Hotbar","Custom Chat","Custom Font","Dungeons"
+        "Experimentation Solver","Block Breaking Particles","Ghost Outline","Health & Mana Bars",
+        "Item Rarity","Hide Player in Third Person","Ability Ready","Custom Glow","Freelook","Hide Player Fire","Slayer Assist","Rare Drop Alerts",
+        "Ability Cooldown HUD","Event Alerts","Forge Reminder","Fire Sale Alerts","","Fuel Notifications","Zealot Outline","Hide XP Balls","","Sack Notifications","Completed Commission","Sack Value","Party Assist","Copy Message","Metal Detector Solver","Item Search","Commission Highlight","Fishing Timer","Storage Preview","Treasure Chest Solver","Pet Display","Quick Fish","Grab Crafted Items from Sacks","Drill Lore Cleanup","HOTM Helper","Custom Profit Tracker","Crafting Helper","Secret Stuff","Forge Timer","Hide Enchant Descriptions","Player Glow","Zoom","Fullbright","Held Item Visuals","Custom Hotbar","Custom Chat","Custom Font","Dungeons","Custom Outline"
     };
     private static final String[] MODULE_DESCRIPTIONS={
         "",
@@ -649,12 +647,12 @@ public final class UnsScreen extends Screen {
         "Repeats left click while the bound key is held.",
         "Highlights Chronomatron, Ultrasequencer and Superpairs solutions.",
         "Shows block destruction particles in SkyBlock when enabled.",
-        "Coming soon.",
+        "Outlines Ghosts in the Dwarven Mines. Walls hide the outline.",
         "Displays health and mana bars above the hotbar.",
         "Colors items in inventory, Ender Chest and backpacks.",
         "Hides your character in third-person view.",
         "Announces when a mining ability becomes available, optionally using a drop card.",
-        "Outlines entities matching your configured names.",
+        "Highlights mobs through walls by name or mob type.",
         "Orbit the camera independently of your character.",
         "Hides burning player flames and the first-person fire overlay.",
         "Displays Slayer progress, boss highlights and encounter alerts.",
@@ -665,7 +663,7 @@ public final class UnsScreen extends Screen {
         "Shows a card when new Fire Sale items become available.",
         "",
         "Shows a movable notification card at configured drill fuel levels.",
-        "Coming soon.",
+        "Outlines Zealots and Bruisers in The End. Walls hide the outline.",
         "Hides experience orbs from view without changing XP pickup.",
         "",
         "Sends chat notices when selected items are added to your sacks.",
@@ -696,10 +694,11 @@ public final class UnsScreen extends Screen {
         "A translucent rounded hotbar with a smoothly moving selected-slot outline.",
         "Animated chat panel with configurable history and a hold-to-peek key.",
         "Apply the selected font to default Minecraft text.",
-        "Terminal hints and Skyblocker room solvers, secrets, map, and Dungeon tools."
+        "Terminal hints and Skyblocker room solvers, secrets, map, and Dungeon tools.",
+        "Outlines visible mobs by name or mob type. Walls hide the outline."
     };
     private static final String[] MODULE_ICONS={"clock","pin","flag","user","search","cube","hud","bolt","map","cursor",
-        "wand","sparkle","eye","bar","star","user","bell","target","eye","flame","sword","gem","clock","calendar","anvil","gem","bell","bolt","eye","eye","lock","bell","check","gem","user","layers","search","search","check","clock","cube","lock","star","fish","package","wrench","gem","bar","cube","star","anvil","layers","user","search","sparkle","wand","hud","bell","layers","map"};
+        "wand","sparkle","eye","bar","star","user","bell","target","eye","flame","sword","gem","clock","calendar","anvil","gem","bell","bolt","eye","eye","lock","bell","check","gem","user","layers","search","search","check","clock","cube","lock","star","fish","package","wrench","gem","bar","cube","star","anvil","layers","user","search","sparkle","wand","hud","bell","layers","map","target"};
     // Card order follows how features are used together. IDs stay stable for saved settings.
     private static final int[][] MODULE_GROUPS={
         {37,40,33,48,34,35,1,42,39,54,11,49}, // General: storage, social, trackers, display
@@ -707,7 +706,7 @@ public final class UnsScreen extends Screen {
         {20,28},                             // Combat
         {47,44,45,18,15,9,43},              // Utility: inventory, camera, input
         {4,5,36,41,10,59},                  // Solvers: mining tasks, experimentation, dungeons
-        {56,13,57,58,50,55,53,14,51,38,17,52,12,19,29}, // Visuals: HUD, view, items, highlights
+        {56,13,57,58,50,55,53,14,51,38,60,17,52,12,19,29}, // Visuals: HUD, view, items, highlights
         {32,16,22,27,24,21,31,23,25},       // Notifications: mining, drops, events
         {37}                                // Custom
     };
@@ -715,7 +714,7 @@ public final class UnsScreen extends Screen {
     private static final int[] GROUP_TINT={0xffa997ff,0xff53cbb7,0xffdf8067,0xfff4b663,0xffd18be4,0xff81a8d2,0xffa8bf79,0xffa997ff};
 
     private boolean hasConfig(int i) {
-        return i==2 || i==3 || i==4 || i==5 || i==6 || i==7 || i==8 || i==9 || i==10 || i==13 || i==14 || i==15 || i==16 || i==17 || i==18 || i==20 || i==21 || i==22 || i==23 || i==24 || i==25 || i==27 || i==31 || i==32 || i==33 || i==34 || i==37 || i==39 || i==41 || i==42 || i==43 || i==45 || i==46 || i==47 || i==48 || i==49 || i==50 || i==52 || i==53 || i==55 || i==56 || i==57 || i==58 || i==59;
+        return i==2 || i==3 || i==4 || i==5 || i==6 || i==7 || i==8 || i==9 || i==10 || i==12 || i==13 || i==14 || i==15 || i==16 || i==17 || i==18 || i==20 || i==21 || i==22 || i==23 || i==24 || i==25 || i==27 || i==28 || i==31 || i==32 || i==33 || i==34 || i==37 || i==39 || i==41 || i==42 || i==43 || i==45 || i==46 || i==47 || i==48 || i==49 || i==50 || i==52 || i==53 || i==55 || i==56 || i==57 || i==58 || i==59 || i==60;
     }
     private float modules(float w,long now) {
         float gap=12,minCard=252;
@@ -764,14 +763,14 @@ public final class UnsScreen extends Screen {
         ui.clipped(MODULE_NAMES[index],x+60,y+16+(36-15*Ui.LH)/2,w-60-14-(cfg?32:0),15,Ui.TEXT,true);
         ui.wrap(MODULE_DESCRIPTIONS[index],x+16,y+60,w-32,12.5f,Ui.MUTED,16.5f,2);
         float fy=y+h-14-22;
-        if(index==12 || index==26) {
+        if(index==26) {
             ui.text("Coming soon",x+16,fy+(22-12*Ui.LH)/2,12,Ui.DIM,true);
         } else {
             ui.dot(x+20,fy+11,3.2f,on?Ui.OK:Ui.DIM);
             ui.text(on?"Enabled":"Disabled",x+30,fy+(22-12*Ui.LH)/2,12,on?Ui.mix(Ui.MUTED,Ui.OK,.5f):Ui.DIM,true);
             ui.switchVisual("mod"+index,x+w-16-40,fy,on);
         }
-        if(index!=12 && index!=26) ui.hit(x,y,w,h,()->toggleModule(index));
+        if(index!=26) ui.hit(x,y,w,h,()->toggleModule(index));
         if(cfg) {
             float gx=x+w-14-26,gy=y+17;
             float gh=ui.hover("gear"+index,gx,gy,26,34);
@@ -797,7 +796,7 @@ public final class UnsScreen extends Screen {
                 UnsClient.STATS.setFlag(key,!moduleEnabled(index));
             }
             case 15,16 -> UnsClient.STATS.setFlag(index==15?"hideThirdPerson":"abilityReady",!moduleEnabled(index));
-            case 17 -> UnsClient.STATS.setFlag("entityGlow",!moduleEnabled(index));
+            case 12,17,28,60 -> UnsClient.STATS.setFlag(EntityGlow.module(index).enabledKey,!moduleEnabled(index));
             case 18 -> Freelook.toggle();
             case 19 -> UnsClient.STATS.setFlag("hidePlayerFire",!moduleEnabled(index));
             case 20 -> UnsClient.STATS.setFlag("slayer",!moduleEnabled(index));
@@ -806,7 +805,7 @@ public final class UnsScreen extends Screen {
             case 23 -> UnsClient.STATS.setFlag("eventAlerts",!moduleEnabled(index));
             case 24 -> UnsClient.STATS.setFlag("forgeAlerts",!moduleEnabled(index));
             case 25 -> UnsClient.STATS.setFlag("fireSaleAlerts",!moduleEnabled(index));
-            case 12,26 -> { }
+            case 26 -> { }
             case 27 -> UnsClient.STATS.setFlag("fuelNotifications",!moduleEnabled(index));
             case 31 -> UnsClient.STATS.setFlag("sackNotifications",!moduleEnabled(index));
             case 32 -> UnsClient.STATS.setFlag("completedCommission",!moduleEnabled(index));
@@ -1154,10 +1153,6 @@ public final class UnsScreen extends Screen {
             ui.button(id+"b",x+w-18-bw,y+(h-34)/2,bw,34,button,primary?Ui.Kind.PRIMARY:Ui.Kind.SECONDARY,false,act(action));
         });
     }
-    private Row glowRow() {
-        return textListRow("glowNames","Entity names","Comma-separated names.",EntityGlow.DEFAULT_NAMES,
-            "Example: Zombie, Enderman");
-    }
     private Row dropIgnoreRow() {
         return textListRow("dropIgnoreItems","Ignored items","Comma-separated names to ignore.","",
             "Example: Enchanted Book, Recombobulator 3000");
@@ -1183,7 +1178,7 @@ public final class UnsScreen extends Screen {
                 if(textSelectAll && !shown.isEmpty())
                     g.round(fx+10,by+6,ui.width(shown,13.5f,false)+4,22,5,Ui.alpha(Ui.ACCENT,.3f));
                 if(shown.isEmpty()) ui.clipped(key.startsWith("partyRule.")?(key.endsWith(".trigger")?"!warp":"/p warp"):
-                    key.equals("completedCommissionText")?"Enter title text...":"Enter comma-separated names...",fx+12,ty,textInner,13.5f,Ui.DIM,false);
+                    key.equals("completedCommissionText")?"Enter title text...":key.endsWith("Types")?"Enter mob types...":"Enter comma-separated names...",fx+12,ty,textInner,13.5f,Ui.DIM,false);
                 else ui.text(shown,fx+12,ty,13.5f,Ui.TEXT,false);
                 if(((System.nanoTime()/530_000_000L)&1)==0) {
                     float caret=fx+12+ui.width(textDraft.substring(start,Math.min(textCursor,textDraft.length())),13.5f,false);
@@ -2122,12 +2117,21 @@ public final class UnsScreen extends Screen {
                 rows.add(toggleRow("Chat message","Show the local Uns message when an ability is ready.",chat,
                     ()->UnsClient.STATS.setFlag("abilityChat",!chat)));
             }
-            case 17 -> {
-                rows.add(glowRow());
-                boolean exact=UnsClient.STATS.flag("glowExact",false);
-                rows.add(toggleRow("Exact name match","Match the whole name instead of any part.",exact,
-                    ()->UnsClient.STATS.setFlag("glowExact",!exact)));
-                rows.add(colorRow("Outline color","entityColor",7));
+            case 12,28 -> {
+                EntityGlow rule=EntityGlow.module(index);
+                rows.add(colorRow("Outline color",rule.colorKey,rule.defaultColor));
+            }
+            case 17,60 -> {
+                EntityGlow rule=EntityGlow.module(index);
+                rows.add(textListRow(rule.namesKey,"Mob names","Comma-separated names.",rule.defaultNames,
+                    "Zealot, Shellwise"));
+                rows.add(textListRow(rule.typesKey,"Mob types","Comma-separated IDs.","","enderman, cave_spider"));
+                boolean exact=UnsClient.STATS.flag(rule.exactKey,false);
+                rows.add(toggleRow("Exact name match","Use the full name. Mob types always match exactly.",exact,
+                    ()->UnsClient.STATS.setFlag(rule.exactKey,!exact)));
+                rows.add(colorRow(rule==EntityGlow.GLOW?"Glow color":"Outline color",rule.colorKey,rule.defaultColor));
+                rows.add(noteRow("SkyBlock mobs","A match in either list is enough. Leave a list blank to ignore it.",
+                    "Outline takes priority over Glow when both match."));
             }
             case 18 -> {
                 rows.add(choicesRow("Camera distance","Scroll to adjust while freelook is active.",
@@ -2137,8 +2141,8 @@ public final class UnsScreen extends Screen {
                     UnsClient.freelookKey.getTranslatedKeyMessage().getString();
                 rows.add(keyRow("Toggle key","Optional key to turn freelook on or off.",key,freelookBinding,
                     ()->freelookBinding=true,()->setFreelookKey(InputConstants.UNKNOWN)));
-                rows.add(noteRow("Camera controls","Move your mouse to look around while freelook is active.",
-                    "Toggle again to restore your previous camera view."));
+                rows.add(noteRow("Camera controls","The mouse orbits the player independently of player rotation.",
+                    "The camera passes through blocks. Scroll to adjust the distance."));
             }
             case 20 -> {
                 if(slayerConfigPage==LOCATION_PAGE) {
@@ -2338,9 +2342,9 @@ public final class UnsScreen extends Screen {
                 UnsClient.STATS.setFlag("abilityTitle",true);
                 UnsClient.STATS.setFlag("abilityCard",false);
             }
-            case 17 -> {
-                endTextEdit();UnsClient.STATS.setTextOption("glowNames",EntityGlow.DEFAULT_NAMES);
-                UnsClient.STATS.setFlag("glowExact",false);UnsClient.STATS.setOption("entityColor",7);
+            case 12,17,28,60 -> {
+                endTextEdit();
+                EntityGlow.module(index).reset();
             }
             case 18 -> UnsClient.STATS.setOption("freelookDistance",1);
             case 20 -> {

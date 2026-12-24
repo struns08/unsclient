@@ -42,6 +42,7 @@ public final class UnsClient implements ClientModInitializer {
         InventoryTerminalButton.init();
         TreasureChestSolver.init();
         ForgeAlerts.init();
+        EntityGlow.init();
         var category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("uns", "general"));
         openKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.uns.open_gui", InputConstants.UNKNOWN.getValue(), category));
         autoClickKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.uns.auto_click", InputConstants.UNKNOWN.getValue(), category));

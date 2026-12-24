@@ -28,6 +28,7 @@ dependencies {
     implementation "net.fabricmc:fabric-loader:${loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
     include implementation("net.azureaaron:hm-api:1.0.5+26.3")
+    include implementation("net.azureaaron:render-chest:2.0.0+26.3")
     include implementation("tech.thatgravyboat:skyblock-api:${skyblock_api_version}")
     compileOnly files("libs/fabric-language-kotlin-1.14.4+kotlin.2.5.0.jar")
     compileOnly files("libs/kotlin-stdlib-2.5.0.jar")
