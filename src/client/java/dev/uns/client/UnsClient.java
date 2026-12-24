@@ -43,6 +43,7 @@ public final class UnsClient implements ClientModInitializer {
         TreasureChestSolver.init();
         ForgeAlerts.init();
         EntityGlow.init();
+        net.minecraft.client.renderer.RenderPipelines.register(CustomFontAtlases.SMOOTH_TEXT);
         var category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("uns", "general"));
         openKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.uns.open_gui", InputConstants.UNKNOWN.getValue(), category));
         autoClickKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.uns.auto_click", InputConstants.UNKNOWN.getValue(), category));

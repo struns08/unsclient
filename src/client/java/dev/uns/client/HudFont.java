@@ -57,7 +57,7 @@ final class HudFont {
         var sharp=Component.empty();
         label.visit((style,part)->{
             var face=style.getFont();
-            if(face.equals(REGULAR.getFont())) style=style.withFont(REGULAR_SHARP.getFont());
+            if(face.equals(REGULAR.getFont())) style=style.withFont((style.isBold() ? BOLD_SHARP : REGULAR_SHARP).getFont());
             else if(face.equals(BOLD.getFont())) style=style.withFont(BOLD_SHARP.getFont());
             sharp.append(Component.literal(part).setStyle(style));
             return java.util.Optional.empty();

@@ -1057,8 +1057,7 @@ public final class UnsScreen extends Screen {
         });
     }
     private Row gameFontRow() {
-        return choicesRow("Typeface","Shared by custom chat and the hotbar.",
-            new String[]{"Space Grotesk Bold","Arial Bold","Minecraft"},
+        return choicesRow("Typeface","Shared by chat and hotbar.",CustomChat.FACE_NAMES,
             CustomChat.faceChoice(), choice->{
                 UnsClient.STATS.setOption("customGameFontFace",choice);
                 CustomChat.refresh();

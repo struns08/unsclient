@@ -14,6 +14,12 @@ The visual terminal hints in `DungeonTerminals.java` adapt rules from Skyblocker
 `skyblock/dungeon/terminal` package under the same license. The Dungeons module
 uses the installed Skyblocker mod for its original world solvers and secret waypoints.
 
+# Lexend
+
+[Lexend SemiBold](https://github.com/googlefonts/lexend) is distributed under
+the SIL Open Font License 1.1. The license and copyright notice are included
+in `META-INF/licenses/Lexend-OFL.txt`.
+
 # Render Chest
 
 Uns bundles [Render Chest](https://github.com/AzureAaron/RenderChest) by AzureAaron

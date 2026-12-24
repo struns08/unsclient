@@ -18,9 +18,7 @@ abstract class CustomFontTextureMixin extends AbstractTexture {
     @Inject(method = "<init>", at = @At("RETURN"))
     private void uns$smoothCustomFont(Supplier<String> label, GlyphRenderTypes renderTypes,
                                       boolean colored, CallbackInfo ci) {
-        // GlyphStitcher labels each atlas with its font ID followed by the page number.
-        if (colored) return;
-        if (CustomFontAtlases.isCustom(label.get())) {
+        if (renderTypes.guiPipeline() == CustomFontAtlases.SMOOTH_TEXT) {
             sampler = RenderSystem.getSamplerCache().getRepeat(FilterMode.LINEAR);
         }
     }

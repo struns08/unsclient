@@ -25,6 +25,14 @@ abstract class CustomChatMixin {
     @Unique private int uns$renderTicks;
     @Unique private boolean uns$foreground;
 
+    // Vanilla computes the row height separately for layout and drawing (including link hitboxes).
+    @ModifyExpressionValue(method = {"getLineHeight",
+        "extractRenderState(Lnet/minecraft/client/gui/components/ChatComponent$ChatGraphicsAccess;IILnet/minecraft/client/gui/components/ChatComponent$DisplayMode;)V"},
+        at = @At(value = "INVOKE", target = "Ljava/lang/Double;doubleValue()D"), require = 2)
+    private double uns$fontSpacing(double vanilla) {
+        return CustomChat.lineSpacing(vanilla);
+    }
+
     @Inject(method = "getScale", at = @At("HEAD"), cancellable = true)
     private void uns$scale(CallbackInfoReturnable<Double> result) {
         if (CustomChat.enabled()) result.setReturnValue(CustomChat.scale());

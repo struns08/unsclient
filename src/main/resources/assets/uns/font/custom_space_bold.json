@@ -1,1 +1,1 @@
-{"providers":[{"type":"ttf","file":"uns:spacegrotesk-bold.ttf","size":10,"oversample":8,"shift":[0,0]},{"type":"reference","id":"minecraft:default"}]}
+{"providers":[{"type":"ttf","file":"uns:spacegrotesk-bold.ttf","size":9,"oversample":4,"shift":[0,0]},{"type":"reference","id":"minecraft:default"}]}

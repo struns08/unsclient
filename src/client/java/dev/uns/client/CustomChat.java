@@ -11,13 +11,22 @@ import net.minecraft.resources.Identifier;
 public final class CustomChat {
     private static final FontDescription SPACE_GROTESK = new FontDescription.Resource(Identifier.fromNamespaceAndPath("uns", "custom_space_bold"));
     private static final FontDescription ARIAL = new FontDescription.Resource(Identifier.fromNamespaceAndPath("uns", "arial_bold"));
-    static int faceChoice() { return UnsClient.STATS.option("customGameFontFace", 1, 3); }
+    private static final FontDescription LEXEND = new FontDescription.Resource(Identifier.fromNamespaceAndPath("uns", "lexend_semibold"));
+    // Append new faces so existing saved choices keep their indices.
+    static final String[] FACE_NAMES = {"Space Grotesk Bold", "Arial Bold", "Minecraft", "Lexend"};
+    static int faceChoice() { return UnsClient.STATS.option("customGameFontFace", 1, FACE_NAMES.length); }
     public static FontDescription face() {
         return switch (faceChoice()) {
             case 1 -> ARIAL;
             case 2 -> net.minecraft.network.chat.Style.EMPTY.getFont();
+            case 3 -> LEXEND;
             default -> SPACE_GROTESK;
         };
+    }
+    public static double lineSpacing(double vanilla) {
+        // Allow 11 pixels for accents, descenders and shadows, respecting wider user spacing.
+        if ((!enabled() && !globalFont()) || faceChoice() == 2) return vanilla;
+        return Math.max(vanilla, 2.0 / 9.0);
     }
     private static float panelHeight;
     private static long lastFrame;

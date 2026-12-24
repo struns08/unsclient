@@ -17,6 +17,6 @@ abstract class CustomGuiGlyphMixin {
     @ModifyArg(method = "textureSetup", at = @At(value = "INVOKE",
         target = "Lcom/mojang/blaze3d/systems/SamplerCache;getClampToEdge(Lcom/mojang/renderpearl/api/textures/FilterMode;)Lcom/mojang/renderpearl/api/textures/GpuSampler;"))
     private FilterMode uns$smoothGuiText(FilterMode filter) {
-        return CustomFontAtlases.isCustom(renderable.textureView()) ? FilterMode.LINEAR : filter;
+        return renderable.guiPipeline() == CustomFontAtlases.SMOOTH_TEXT ? FilterMode.LINEAR : filter;
     }
 }
