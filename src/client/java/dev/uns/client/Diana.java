@@ -11,8 +11,12 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import tech.thatgravyboat.skyblockapi.api.data.MayorPerks;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionContext;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -46,13 +50,15 @@ public final class Diana {
     private static Entity own;
     private static DianaRules.Warp warp,requested;
     private static int ticks;
+    private static String lastChain;
+    private static long lastChainTime;
     private Diana() {}
 
     static void init() {
         net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((mc,screen,w,h)->{
             if(screen instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>)
                 net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.afterForeground(screen).register((s,g,mx,my,dt)->{
-                    if(active) DianaTracker.drawHud(g,null);
+                    if(active) DianaTracker.drawHud(g);
                 });
         });
         UseItemCallback.EVENT.register(Diana::use);
@@ -63,9 +69,13 @@ public final class Diana {
             }
             return InteractionResult.PASS;
         });
-        LevelExtractionEvents.END_EXTRACTION.register(context->drawWorld());
+        LevelExtractionEvents.END_EXTRACTION.register(Diana::drawWorld);
+        LevelRenderEvents.COLLECT_SUBMITS.register(DianaWaypoints::submit);
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("uns","diana"),(g,d)->{
-            if(active && Minecraft.getInstance().gui.screen()==null) DianaTracker.drawHud(g,warp);
+            var mc=Minecraft.getInstance();
+            if(!active || mc.player==null || mc.gui.screen()!=null || mc.gui.hud.isHidden()) return;
+            DianaTracker.drawHud(g);
+            drawHint(g,System.currentTimeMillis());
         });
     }
     private static InteractionResult use(Player player,Level level,InteractionHand hand) {
@@ -108,7 +118,7 @@ public final class Diana {
         clearShared();rares.clear();
         active=holding=hasSpade=ritual=false;
         target=clicked=null;warp=requested=null;until=lastDig=lastClick=0;
-        ticks=0;
+        ticks=0;lastChain=null;lastChainTime=0;
         if(all) {locked.clear();confirmedUntil=0;world=null;}
         DianaTracker.leave();
     }
@@ -133,7 +143,7 @@ public final class Diana {
             for(int i=0;i<9;i++) if(spade(mc.player.getInventory().getItem(i))) {hasSpade=true;break;}
         }
         active=hasSpade && now>=until && (ritual || now<confirmedUntil);
-        if(!active) {DianaTracker.leave();return;}
+        if(!active) {burrows.cancelHint();DianaTracker.leave();return;}
         holding=spade(mc.player.getMainHandItem());
         boolean free=mc.gui.screen()==null;
         if(holding && flag("pet",true) && now-lastWarn>30_000 && ticks>40
@@ -157,7 +167,7 @@ public final class Diana {
         target=null;warp=null;
         double closest=Double.MAX_VALUE;
         if(!focus()) for(var e:burrows.markers.entrySet()) {
-            if(!visible(e.getValue())) continue;
+            if(!e.getValue().visible()) continue;
             double d=from.distanceToSqr(Vec3.atCenterOf(e.getKey()));
             if(d<closest) {closest=d;target=e.getKey();}
         }
@@ -165,21 +175,22 @@ public final class Diana {
             double d=from.distanceToSqr(Vec3.atCenterOf(mark.pos));
             if(d<closest) {closest=d;target=mark.pos;}
         }
-        if(target==null || !flag("warp",false) || burrows.fitting(now) || own!=null && own.isAlive()) return;
+        if(target==null || !flag("warp",false) || burrows.fitting(now) || burrows.defending() || own!=null && own.isAlive()) return;
         var p=Vec3.atCenterOf(target);
         warp=DianaRules.nearest(p.x,p.y,p.z,Math.sqrt(closest),option("difference",10,201),
             id->locked.contains(id) || flag("ignore."+id,id.equals("taylor")));
     }
     private static boolean focus() {return !shared.isEmpty() && flag("focus",false);}
-    private static boolean visible(DianaBurrows.Mark m) {
-        return m.kind()==DianaBurrows.Kind.GUESS?flag("guess",false):flag("nearby",false);
-    }
     public static void particle(ClientboundLevelParticlesPacket packet) {
         if(active && (flag("guess",false) || flag("nearby",false))) burrows.particle(packet,System.currentTimeMillis());
     }
     public static boolean mute(ClientboundSoundPacket p) {
         return active && flag("mute",true) && p.getSound().value().location().getPath().startsWith("music")
             && !(p.getPitch()==1 && p.getVolume()==1 && p.getX()==0 && p.getY()==0 && p.getZ()==0);
+    }
+    private static BlockPos recentClick(long now) {
+        if(clicked==null || now-lastClick>1500) return null;
+        return Minecraft.getInstance().player.position().closerThan(Vec3.atCenterOf(clicked),9)?clicked:null;
     }
     static boolean chat(String raw) {
         if(!active && (!hasSpade || LocationAPI.INSTANCE.getIsland()!=SkyBlockIsland.HUB)) return true;
@@ -189,25 +200,34 @@ public final class Diana {
             until=now+30_000;confirmedUntil=0;active=false;return true;
         }
         var chain=DianaRules.CHAIN.matcher(s);
-        if(chain.matches() || DianaRules.SPAWN.matcher(s).matches() || DianaRules.COINS.matcher(s).matches()) {
+        var spawn=DianaRules.SPAWN.matcher(s);
+        var coins=DianaRules.COINS.matcher(s);
+        if(chain.matches() || spawn.matches() || coins.matches() || s.equals("RARE DROP! You dug out a Griffin Feather!")
+                || s.equals("Follow the arrows to find the treasure!")) {
             confirmedUntil=now+120_000;until=0;active=true;
         }
         if(!active) return true;
         if(requested!=null && now-lastWarp<4000 && (s.contains("haven't unlocked") || s.contains("not unlocked")
                 || s.contains("not yet unlocked"))) {locked.add(requested.command());requested=null;}
+        if(s.equals("Poof! You have cleared your griffin burrows!")) {
+            burrows.reset(true);clicked=target=null;warp=null;lastChain=null;return true;
+        }
+        if(s.startsWith("☠ You were killed by ")) {
+            burrows.cancelHint();burrows.clearDefenders();clicked=null;return true;
+        }
+        if(s.equals("Defeat all the burrow defenders in order to dig it!")) {
+            burrows.defenders(recentClick(now),now);return true;
+        }
         if(chain.matches()) {
-            boolean end=chain.group(1).equals(chain.group(2));
-            Vec3 player=Minecraft.getInstance().player.position();
-            var nearest=burrows.markers.keySet().stream().filter(p->player.closerThan(Vec3.atCenterOf(p),6))
-                .min(Comparator.comparingDouble(p->Vec3.atCenterOf(p).distanceToSqr(player))).orElse(null);
-            burrows.dug(now-lastClick<1500?clicked:nearest,end,now);
-            if(end && flag("guess",false) && flag("warnChain",true)
-                && burrows.markers.keySet().stream().noneMatch(p->player.closerThan(Vec3.atCenterOf(p),90))) title("Use Spade");
+            if(s.equals(lastChain) && now-lastChainTime<1500) return true;
+            lastChain=s;lastChainTime=now;
+            if(chain.group(1)!=null) burrows.dug(recentClick(now),chain.group(1).equals(chain.group(2)),lastClick,now);
+            clicked=null;
             DianaTracker.burrow();
         }
-        var spawn=DianaRules.SPAWN.matcher(s);
         if(spawn.matches() && DianaRules.MOBS.contains(spawn.group(1))) {
             String name=spawn.group(1);
+            burrows.defenders(recentClick(now),now);
             if(DianaRules.RARE.contains(name) && flag("sharing",false)) {
                 pending=name;lastDig=now;own=null;sent=false;
             }
@@ -217,7 +237,6 @@ public final class Diana {
                 return !flag("hideChat",false);
             }
         }
-        var coins=DianaRules.COINS.matcher(s);
         if(coins.matches()) {
             try {DianaTracker.coins(Long.parseLong(coins.group(1).replace(",","")));}
             catch(NumberFormatException ignored) {}
@@ -278,41 +297,78 @@ public final class Diana {
         lastShare=now;sent=true;
     }
 
-    private static void drawWorld() {
+    private static void drawHint(GuiGraphicsExtractor g,long now) {
+        var mc=Minecraft.getInstance();
+        Component text;
+        if(warp!=null && flag("warp",false)) {
+            var label=Component.literal("Warp to "+warp.name()).withStyle(ChatFormatting.AQUA);
+            if(!UnsClient.dianaWarpKey.isUnbound()) label.append(Component.literal(" (").withStyle(ChatFormatting.GRAY))
+                .append(Component.literal("Press ").append(UnsClient.dianaWarpKey.getTranslatedKeyMessage()).withStyle(ChatFormatting.YELLOW))
+                .append(Component.literal(")").withStyle(ChatFormatting.GRAY));
+            text=label;
+        } else if(burrows.prompt(now) && !focus()) text=Component.literal("Use Spade").withStyle(ChatFormatting.YELLOW);
+        else return;
+        float scale=Math.min(3f,(g.guiWidth()*.85f)/Math.max(1,mc.font.width(text)));
+        var pose=g.pose();pose.pushMatrix();pose.translate(g.guiWidth()/2f,g.guiHeight()/2f);pose.scale(scale,scale);
+        g.text(mc.font,text,-mc.font.width(text)/2,-4,0xffffffff,true);
+        pose.popMatrix();
+    }
+    private static void drawWorld(LevelExtractionContext context) {
         var mc=Minecraft.getInstance();
         if(!active || mc.player==null || mc.gui.hud.isHidden()) return;
+        boolean multi=flag("multi",true);
+        float scale=(10+option("scale",90,241))/100f;
+        var frame=new DianaWaypoints(context.camera().position(),mc.player.getEyeHeight(),scale);
+        int beacon=option("beacon",11,402)-1;
         if(!focus()) for(var e:burrows.markers.entrySet()) {
+            var pos=e.getKey();
             var mark=e.getValue();
-            if(!visible(mark)) continue;
-            draw(e.getKey(),mark.kind().label,mark.kind().color());
-            if(flag("sub",false)) {
-                var prev=Vec3.atCenterOf(e.getKey());
+            if(!mark.visible() || !multi && !pos.equals(target)) continue;
+            var center=Vec3.atCenterOf(pos);
+            double distance=Vec3.atLowerCornerOf(pos).distanceTo(mc.player.position());
+            boolean guess=mark.kind()==DianaBurrows.Kind.GUESS;
+            int tint=mark.kind().color();
+            int color=guess && warp!=null && pos.equals(target)?0x55ffff:tint&0xffffff;
+            frame.label(pos,Component.literal(mark.kind().label).withColor(color),1.5f,0);
+            if(guess && multi && distance>5) frame.label(pos,Component.literal((int)distance+"m")
+                .withStyle(ChatFormatting.YELLOW),1.7f,10);
+            if(beacon>=0 && distance>beacon) frame.beam(pos,tint);
+            drawBlock(pos,distance,tint,false,guess?2:3);
+            if(multi && flag("sub",false)) {
+                var prev=center;
                 for(var p:mark.alternatives()) {
-                    Gizmos.cuboid(new AABB(p),GizmoStyle.stroke(0x99999999)).setAlwaysOnTop();
-                    Gizmos.line(prev,Vec3.atCenterOf(p),0x99999999).setAlwaysOnTop();
+                    Gizmos.cuboid(new AABB(p),GizmoStyle.fill(0x77c0c0c0)).setAlwaysOnTop();
+                    Gizmos.line(prev,Vec3.atCenterOf(p),0xffc0c0c0).setAlwaysOnTop();
                     prev=Vec3.atCenterOf(p);
                 }
             }
         }
         for(var waypoint:shared.values()) {
-            long seconds=Math.max(0,(waypoint.expires-System.currentTimeMillis()+999)/1000);
-            draw(waypoint.pos,waypoint.info.mob()+" · "+waypoint.info.player()+(flag("despawn",true)?" "+seconds+"s":""),color("highlightColor",4));
+            double distance=Vec3.atLowerCornerOf(waypoint.pos).distanceTo(mc.player.position());
+            drawBlock(waypoint.pos,distance,0xffff55ff,true,2);
+            var name=Component.empty().append(Component.literal(waypoint.info.mob()).withStyle(ChatFormatting.LIGHT_PURPLE,ChatFormatting.BOLD));
+            if(distance>10) name.append(Component.literal(" "+(int)distance+"m").withStyle(ChatFormatting.YELLOW));
+            frame.label(waypoint.pos,name,1.7f,0);
+            frame.label(waypoint.pos,detail("From ",waypoint.info.player()),1.6f,9);
+            if(flag("despawn",true)) {
+                long seconds=Math.max(0,(waypoint.expires-System.currentTimeMillis()+999)/1000);
+                frame.label(waypoint.pos,detail("Despawns in ",seconds+"s"),1.6f,18);
+            }
         }
+        context.levelState().setData(DianaWaypoints.FRAME,frame);
     }
-    private static void draw(BlockPos p,String label,int tint) {
-        var mc=Minecraft.getInstance();
-        var center=Vec3.atCenterOf(p);
-        double distance=center.distanceTo(mc.player.position());
-        var style=option("block",0,2)==0?GizmoStyle.fill(tint & 0xffffff | 0x65000000)
+    private static Component detail(String key,String value) {
+        return Component.literal(key).withStyle(ChatFormatting.YELLOW).append(Component.literal(value).withStyle(ChatFormatting.AQUA));
+    }
+    private static void drawBlock(BlockPos pos,double distance,int tint,boolean sharedMob,int lineWidth) {
+        var center=Vec3.atCenterOf(pos);
+        int alpha=(int)(255*Math.clamp(.1+.005*distance*distance,.2,1));
+        var style=sharedMob || option("block",0,2)==0?GizmoStyle.fill(tint&0xffffff | alpha<<24)
             :GizmoStyle.stroke(tint,option("outline",0,10)+1f);
-        Gizmos.cuboid(new AABB(p),style).setAlwaysOnTop();
-        int beacon=option("beacon",11,402)-1;
-        if(beacon>=0 && distance>=beacon) Gizmos.line(center,center.add(0,150,0),tint & 0xffffff | 0x88000000,4).setAlwaysOnTop();
-        if(p.equals(target) && flag("line",true)) {
-            var camera=mc.gameRenderer.mainCamera();
-            Gizmos.line(camera.position().add(new Vec3(camera.forwardVector())),center,tint,2).setAlwaysOnTop();
+        Gizmos.cuboid(new AABB(pos),style).setAlwaysOnTop();
+        if(warp==null && pos.equals(target) && flag("line",true)) {
+            var camera=Minecraft.getInstance().gameRenderer.mainCamera();
+            Gizmos.line(camera.position().add(new Vec3(camera.forwardVector())),center,tint,lineWidth).setAlwaysOnTop();
         }
-        float scale=(10+option("scale",90,241))/100f;
-        Gizmos.billboardTextOverBlock(label+" "+Math.round(distance)+"m",p,0,tint,scale*(float)Math.max(1,distance/14)).setAlwaysOnTop();
     }
 }

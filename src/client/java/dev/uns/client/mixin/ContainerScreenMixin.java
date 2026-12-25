@@ -10,6 +10,7 @@ import dev.uns.client.SackValueHud;
 import dev.uns.client.HotmHelper;
 import dev.uns.client.DrillFuelAlerts;
 import dev.uns.client.DungeonTerminals;
+import dev.uns.client.dungeon.DungeonMenus;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -29,11 +30,13 @@ abstract class ContainerScreenMixin {
     private void uns$update(GuiGraphicsExtractor g,int x,int y,float delta,CallbackInfo ci) {
         ExperimentSolver.update((AbstractContainerScreen<?>)(Object)this);
         DungeonTerminals.update((AbstractContainerScreen<?>)(Object)this);
+        DungeonMenus.update((AbstractContainerScreen<?>)(Object)this);
         CommissionMarkers.screenOpened(Minecraft.getInstance(),(AbstractContainerScreen<?>)(Object)this);
     }
     @Inject(method="extractSlot",at=@At("TAIL"))
     private void uns$draw(GuiGraphicsExtractor g,Slot slot,int x,int y,CallbackInfo ci) {
         ExperimentSolver.draw(g,slot);
+        DungeonMenus.drawSlot(g,(AbstractContainerScreen<?>)(Object)this,slot);
         DungeonTerminals.draw(g,(AbstractContainerScreen<?>)(Object)this,slot);
         HotmHelper.drawSlot(g,(AbstractContainerScreen<?>)(Object)this,slot);
     }
@@ -41,8 +44,9 @@ abstract class ContainerScreenMixin {
     private void uns$storagePreview(GuiGraphicsExtractor g,int x,int y,CallbackInfo ci) {
         StoragePreview.draw(g,(AbstractContainerScreen<?>)(Object)this,hoveredSlot,x,y);
     }
-    @Inject(method="extractSlot",at=@At("HEAD"))
+    @Inject(method="extractSlot",at=@At("HEAD"),cancellable=true)
     private void uns$rarity(GuiGraphicsExtractor g,Slot slot,int x,int y,CallbackInfo ci) {
+        if(DungeonTerminals.hide((AbstractContainerScreen<?>)(Object)this,slot)) {ci.cancel();return;}
         ItemRarity.draw(g,(AbstractContainerScreen<?>)(Object)this,slot);
         Slayers.drawReward(g,(AbstractContainerScreen<?>)(Object)this,slot);
         CommissionHighlight.draw(g,(AbstractContainerScreen<?>)(Object)this,slot);
@@ -56,7 +60,8 @@ abstract class ContainerScreenMixin {
     @Inject(method="slotClicked(Lnet/minecraft/world/inventory/Slot;IILnet/minecraft/world/inventory/ContainerInput;)V",
         at=@At("HEAD"),cancellable=true)
     private void uns$click(Slot slot,int id,int button,ContainerInput input,CallbackInfo ci) {
-        var player=Minecraft.getInstance().player;
+        var screen=(AbstractContainerScreen<?>)(Object)this;
+        if(DungeonTerminals.block(screen,slot,button) || DungeonMenus.block(screen,slot)) {ci.cancel();return;}
         if(ExperimentSolver.block(slot)) {ci.cancel();return;}
         ExperimentSolver.click(slot);
     }

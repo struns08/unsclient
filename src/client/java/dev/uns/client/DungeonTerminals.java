@@ -24,26 +24,33 @@ public final class DungeonTerminals {
     private static final DyeColor[] CYCLE = {DyeColor.RED, DyeColor.ORANGE, DyeColor.YELLOW, DyeColor.GREEN, DyeColor.BLUE};
     private static final Map<Integer, Hint> hints = new HashMap<>();
     private static AbstractContainerScreen<?> activeScreen;
+    private static int next;
+    private static boolean filter;
     private record Hint(int color, String clicks) {}
 
     public static void update(AbstractContainerScreen<?> screen) {
         if (activeScreen != null) hints.clear();
         activeScreen = null;
-        if (!DungeonTools.enabled() || !DungeonTools.TERMINALS.enabled() || DungeonTools.providerReady()
-            || !(screen.getMenu() instanceof ChestMenu menu) || !SkyblockContext.onSkyblock(Minecraft.getInstance())) return;
-        String title = screen.getTitle().getString().strip();
+        next=-1;
+        filter=false;
+        if (!dev.uns.client.dungeon.DungeonManager.active() || !DungeonTools.group(71)
+            || !(screen.getMenu() instanceof ChestMenu menu)) return;
+        String title = screen.getTitle().getString().replaceAll("§.","").strip();
         int slots = menu.getRowCount() * 9;
         if (title.equals("Click in order!")) {
+            if(!DungeonTools.on("terminals.solveOrder")) return;
             var remaining = new ArrayList<Slot>();
             for (int i = 0; i < slots; i++) {
                 Slot slot = menu.getSlot(i);
                 if (slot.getItem().is(Items.STAINED_GLASS_PANE.red())) remaining.add(slot);
             }
             remaining.sort(Comparator.comparingInt(slot -> slot.getItem().getCount()));
+            if(!remaining.isEmpty()) next=remaining.getFirst().index;
             for (int i = 0; i < Math.min(3, remaining.size()); i++) {
                 hints.put(remaining.get(i).index, new Hint(((224 - i * 64) << 24) | 0x4060ff, ""));
             }
         } else if (title.equals("Change all to same color!")) {
+            if(!DungeonTools.on("terminals.solveSameColor")) return;
             cycleHints(menu, slots);
         } else {
             var prefix = PREFIX.matcher(title);
@@ -52,12 +59,15 @@ public final class DungeonTerminals {
             String letter = prefix.matches() ? prefix.group(1).toUpperCase(Locale.ROOT) : "";
             String dye = color.matches() ? color.group(1).toLowerCase(Locale.ROOT).replace(' ', '_') : "";
             if (!lights && letter.isEmpty() && dye.isEmpty()) return;
+            if(!DungeonTools.on("terminals."+(lights?"solvePanes":letter.isEmpty()?"solveColor":"solveStartsWith"))) return;
+            if(dye.equals("silver")) dye="light_gray";
+            filter=!lights;
             for (int i = 0; i < slots; i++) {
                 ItemStack item = menu.getSlot(i).getItem();
                 if (item.isEmpty() || item.hasFoil()) continue;
                 String id = BuiltInRegistries.ITEM.getKey(item.getItem()).getPath();
                 boolean matches = lights ? item.is(Items.STAINED_GLASS_PANE.red())
-                    : !letter.isEmpty() ? item.getHoverName().getString().toUpperCase(Locale.ROOT).startsWith(letter)
+                    : !letter.isEmpty() ? item.getHoverName().getString().replaceAll("§.","").toUpperCase(Locale.ROOT).startsWith(letter)
                     : matchesDye(id, dye);
                 if (matches) hints.put(i, new Hint(0x8855ff66, ""));
             }
@@ -85,9 +95,11 @@ public final class DungeonTerminals {
                 }
             }
         }
-        int target = 0;
-        for (int candidate = 1; candidate < counts.length; candidate++) {
-            if (counts[candidate] > counts[target]) target = candidate;
+        int target=0, best=Integer.MAX_VALUE;
+        for (int candidate=0;candidate<counts.length;candidate++) {
+            int cost=0;
+            for (int i=0;i<counts.length;i++) cost+=counts[i]*Math.abs(clicks(i,candidate));
+            if(cost<best) {best=cost;target=candidate;}
         }
         for (var slot : colors.entrySet()) {
             int clicks = clicks(slot.getValue(), target);
@@ -112,5 +124,20 @@ public final class DungeonTerminals {
         }
     }
 
+    private static boolean handles(AbstractContainerScreen<?> screen,Slot slot) {
+        return slot!=null && screen==activeScreen && !hints.isEmpty() && slot.index>=0
+            && screen.getMenu() instanceof ChestMenu m && slot.index<m.getRowCount()*9 && slot==m.getSlot(slot.index);
+    }
+    public static boolean hide(AbstractContainerScreen<?> screen,Slot slot) {
+        return filter && handles(screen,slot) && DungeonTools.on("terminals.hideWrong") && !hints.containsKey(slot.index);
+    }
+    public static boolean block(AbstractContainerScreen<?> screen,Slot slot,int button) {
+        if(!handles(screen,slot) || !DungeonTools.on("terminals.blockIncorrectClicks")) return false;
+        update(screen);
+        if(!handles(screen,slot)) return false;
+        var hint=hints.get(slot.index);
+        if(hint==null || next>=0 && slot.index!=next) return true;
+        return !hint.clicks.isEmpty() && button!=(hint.clicks.startsWith("-")?1:0);
+    }
     private DungeonTerminals() {}
 }

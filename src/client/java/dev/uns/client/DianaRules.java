@@ -17,13 +17,48 @@ final class DianaRules {
         "DYE_MYTHOLOGICAL","MYTHOS_FRAGMENT","ATTRIBUTE_SHARD_BIG_GAME_HUNTER;1","ATTRIBUTE_SHARD_KING_OF_GREED;1",
         "ATTRIBUTE_SHARD_MYTHOLOGICAL_FORTUNE;1","ATTRIBUTE_SHARD_MYTHOLOGICAL_RESISTANCE;1","ATTRIBUTE_SHARD_TREE_LURKER;1","BRAIDED_GRIFFIN_FEATHER",
         "FATEFUL_STINGER","MYTH_THE_FISH","LOOTING_NEW;7");
+    // Saved totals use NEU IDs. Bazaar and sack packets use product IDs instead.
+    private static final Map<String,String> PRODUCTS=Map.of(
+        "ULTIMATE_CHIMERA;1","ENCHANTMENT_ULTIMATE_CHIMERA_1",
+        "LOOTING_NEW;7","ENCHANTMENT_LOOTING_NEW_7",
+        "ATTRIBUTE_SHARD_BIG_GAME_HUNTER;1","SHARD_SPHINX",
+        "ATTRIBUTE_SHARD_KING_OF_GREED;1","SHARD_KING_MINOS",
+        "ATTRIBUTE_SHARD_MYTHOLOGICAL_FORTUNE;1","SHARD_MINOTAUR",
+        "ATTRIBUTE_SHARD_MYTHOLOGICAL_RESISTANCE;1","SHARD_CRETAN_BULL",
+        "ATTRIBUTE_SHARD_TREE_LURKER;1","SHARD_HARPY");
+    static String product(String id) {return PRODUCTS.getOrDefault(id,id);}
+    static String drop(String raw) {
+        String id=raw.toUpperCase(Locale.ROOT).replace(':',';').replace('-',';');
+        if(id.equals("ENCHANTMENT_LOOTING_7")) return "LOOTING_NEW;7";
+        if(id.startsWith("SHARD_") || id.startsWith("ENCHANTMENT_"))
+            for(var e:PRODUCTS.entrySet()) if(e.getValue().equals(id)) return e.getKey();
+        return id;
+    }
     static final Pattern SPAWN=Pattern.compile("^(?:Oh|Uh oh|Yikes|Oi|Good Grief|Danger|Woah)! You dug out (?:an? )?([\\w ]+)!$");
-    static final Pattern CHAIN=Pattern.compile("^You (?:finished the Griffin burrow chain|dug out a Griffin Burrow)!\\s*\\((\\d+)/(\\d+)\\)$");
+    static final Pattern CHAIN=Pattern.compile("^You (?:finished the Griffin burrow chain|dug out a Griffin Burrow)!(?:\\s*\\((\\d+)/(\\d+)\\))?$");
     static final Pattern COINS=Pattern.compile("^Wow! You dug out ([\\d,]+)(?:\\.\\d+)? coins!$");
     private static final Pattern MESSAGE=Pattern.compile("^(Party > )?(?:\\[[^]]+] )*([\\w]{1,16}): (.+)$");
     private static final String NUM="(-?\\d{1,4}(?:\\.\\d+)?)";
     private static final Pattern COORDS=Pattern.compile("(?i)^x: *"+NUM+",? +y: *"+NUM+",? +z: *"+NUM+"(.*)$");
     private static final Pattern INQ=Pattern.compile("(?i)^A MINOS INQUISITOR has spawned near \\[.*] at Coords "+NUM+" "+NUM+" "+NUM+"$");
+
+    /** At most one short hint per confirmed dig, even if several ticks or packets report failure. */
+    static final class SpadePrompt {
+        private long due,until,cooldown;
+        void schedule(long now) {until=0;due=now+1000;}
+        void cancel() {due=until=0;}
+        void reset() {cancel();cooldown=0;}
+        boolean pending(long now) {return due!=0 && now>=due;}
+        boolean visible(long now) {return now<until;}
+        void tick(long now,boolean allowed) {
+            if(!pending(now)) return;
+            if(allowed && now>=cooldown && now-due<1000) {
+                until=now+1600;
+                cooldown=now+4000;
+            }
+            due=0;
+        }
+    }
 
     record Shared(String player,String mob,double x,double y,double z,boolean dead) {}
     static Shared shared(String message,boolean global) {

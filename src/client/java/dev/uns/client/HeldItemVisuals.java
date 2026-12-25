@@ -19,14 +19,12 @@ public final class HeldItemVisuals {
     private static volatile VisualSwing swing;
     public static boolean enabled() {return UnsClient.STATS.flag("heldItemVisuals",false);}
     public static void transform(PoseStack pose, InteractionHand hand) {
-        if(!enabled()) return;
-        String key = hand == InteractionHand.MAIN_HAND ? "heldItemMain" : "heldItemOff";
-        pose.translate(offset(key + "X"), offset(key + "Y"), offset(key + "Z"));
+        if(hand != InteractionHand.MAIN_HAND || !enabled()) return;
+        pose.translate(offset("heldItemMainX"), offset("heldItemMainY"), offset("heldItemMainZ"));
     }
     public static void scale(PoseStack pose, InteractionHand hand) {
-        if(!enabled()) return;
-        String key = hand == InteractionHand.MAIN_HAND ? "heldItemMain" : "heldItemOff";
-        float scale = Math.max(25, UnsClient.STATS.option(key + "Size", 100, 151)) / 100f;
+        if(hand != InteractionHand.MAIN_HAND || !enabled()) return;
+        float scale = Math.max(25, UnsClient.STATS.option("heldItemMainSize", 100, 151)) / 100f;
         pose.scale(scale, scale, scale);
     }
     private static float offset(String key) {return (UnsClient.STATS.option(key, 100, 201) - 100) / 100f;}
@@ -35,6 +33,30 @@ public final class HeldItemVisuals {
     }
     public static int animationCutoff() {
         return Math.max(1, UnsClient.STATS.option("heldItemAnimationCutoff", 100, 101));
+    }
+    public static boolean resetOnClick() {
+        return UnsClient.STATS.flag("heldItemResetOnClick",false);
+    }
+    static void resetSettings() {
+        var stats=UnsClient.STATS;
+        for(String setting:new String[]{"Size","X","Y","Z"})
+            stats.setOption("heldItemMain"+setting,100);
+        stats.setOption("heldItemSwingSpeed",100);
+        stats.setOption("heldItemAnimationCutoff",100);
+        stats.setFlag("heldItemResetOnClick",false);
+    }
+    // Called only for newly consumed attack presses, even if vanilla gated the swing.
+    public static void onAttackClick() {
+        if (!enabled() || !resetOnClick()) return;
+        var player = Minecraft.getInstance().player;
+        if (player == null || player.isHandsBusy() || player.isSpectator()) return;
+        var current = currentSwing(InteractionHand.MAIN_HAND);
+        if (current == null) {
+            startSwing(player, InteractionHand.MAIN_HAND, player.getMainHandItem().getAttackAnimation(), true);
+            return;
+        }
+        swing = new VisualSwing(player, current.hand(), current.item(), current.slot(),
+                current.description(), current.timing().restart(System.nanoTime()));
     }
     public static void startSwing(LivingEntity entity, InteractionHand hand, SwingAnimation animation, boolean accepted) {
         var player = Minecraft.getInstance().player;

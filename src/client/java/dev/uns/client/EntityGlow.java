@@ -72,6 +72,8 @@ public enum EntityGlow {
         var phase=Identifier.fromNamespaceAndPath("uns","mob_highlights");
         CustomGlowCallback.EVENT.addPhaseOrdering(phase,Event.DEFAULT_PHASE);
         CustomGlowCallback.EVENT.register(phase,(entity,state)->{
+            int dungeon=dev.uns.client.dungeon.DungeonManager.glow(entity);
+            if(dungeon!=0) {state.outlineColor=dungeon;return GlowConstants.NO_GLOW;}
             int diana=Diana.highlight(entity);
             if(diana!=0) {state.outlineColor=diana;return GlowConstants.NO_GLOW;}
             EntityGlow effect=match(entity);

@@ -18,7 +18,7 @@ import java.time.LocalDate;
 import java.util.*;
 
 public final class UnsClient implements ClientModInitializer {
-    public static KeyMapping openKey, autoClickKey, freelookKey, itemSearchKey, zoomKey, chatPeekKey, farmerKey, redSandKey, dianaWarpKey, dianaShareKey, slotSwapKey;
+    public static KeyMapping openKey, autoClickKey, freelookKey, itemSearchKey, zoomKey, chatPeekKey, farmerKey, redSandKey, dianaWarpKey, dianaShareKey, slotSwapKey, peekRoomsKey;
     public static final Stats STATS = new Stats();
     private static boolean openRequested;
     private static boolean itemSearchRequested;
@@ -50,6 +50,7 @@ public final class UnsClient implements ClientModInitializer {
         farmerKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.uns.programmable_farmer", InputConstants.UNKNOWN.getValue(), category));
         redSandKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.uns.red_sand_farmer", InputConstants.UNKNOWN.getValue(), category));
         slotSwapKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.uns.slot_swap",InputConstants.UNKNOWN.getValue(),category));
+        peekRoomsKey=KeyMappingHelper.registerKeyMapping(new KeyMapping("key.uns.peek_rooms",InputConstants.UNKNOWN.getValue(),category));
         dianaWarpKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.uns.diana_warp",InputConstants.UNKNOWN.getValue(),category));
         dianaShareKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.uns.diana_share",InputConstants.KEY_Y,category));
         freelookKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.uns.freelook", InputConstants.UNKNOWN.getValue(), category));
@@ -71,6 +72,8 @@ public final class UnsClient implements ClientModInitializer {
                 LOGGER.info("/uns requested");
                 return 1;
             });
+            root.then(dev.uns.client.dungeon.RoomCommands.command());
+            root.then(ClientCommands.literal("rp").executes(context->dev.uns.client.dungeon.DungeonParty.reparty()));
             var itemSearch=ClientCommands.literal("me").executes(context->{requestItemSearch();return 1;});
             var slayers=ClientCommands.literal("slayers");
             root.then(ClientCommands.literal("glow").executes(context->PlayerGlow.list())
@@ -127,6 +130,7 @@ public final class UnsClient implements ClientModInitializer {
             ProfitTracker.reset();
             Diana.reset(true);
             DianaTracker.disconnect();
+            dev.uns.client.dungeon.DungeonManager.reset();
             FarmerSafety.interrupt("Disconnected");
             PictureInPicture.interrupt();
             QuickFish.reset(client);
@@ -138,6 +142,7 @@ public final class UnsClient implements ClientModInitializer {
         ClientTickEvents.START_CLIENT_TICK.register(ProgrammableFarmer::tick);
         RedSandFarmer.init();
         Diana.init();
+        dev.uns.client.dungeon.DungeonManager.init();
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             long now=System.currentTimeMillis();
             if(joinCheckPending && client.player!=null) {
@@ -310,6 +315,10 @@ public final class UnsClient implements ClientModInitializer {
         public boolean trackLocations = true;
         public boolean commissionMarkers;
         public boolean autoClickEnabled() { return Boolean.parseBoolean(data.getProperty("autoClickEnabled","false")); }
+        void resetDungeonOption(String path) {
+            data.remove("visual.dungeons."+path);
+            data.remove("text.dungeons."+path);
+        }
         void resetDianaOptions() {
             data.keySet().removeIf(k->k.toString().startsWith("visual.diana.") || k.toString().startsWith("text.diana."));
         }
@@ -395,10 +404,31 @@ public final class UnsClient implements ClientModInitializer {
             }
             return sum;
         }
+        private void migrateDungeonModules() {
+            // Freeze the old effective switches once. Later toggles must be independent.
+            if(flag("dungeons.splitMapModules",false)) return;
+            boolean all=flag("dungeons",false);
+            boolean map=flag("dungeons.group.66",all), mobs=flag("dungeons.group.69",all);
+            boolean party=flag("dungeons.group.72",all), extras=flag("dungeons.group.74",all);
+            setFlag("dungeons.group."+DungeonTools.INFO,map && flag("dungeons.dungeonInfo",true));
+            setFlag("dungeons.group."+DungeonTools.DOORS,map && flag("dungeons.doorHighlight.enableDoorHighlight",true));
+            setFlag("dungeons.group."+DungeonTools.RADAR,mobs && flag("dungeons.radar",false));
+            setFlag("dungeons.group."+DungeonTools.STAR_BOXES,mobs && flag("dungeons.starredMobBoundingBoxes",false));
+            setFlag("dungeons.group."+DungeonTools.MIMIC,flag("dungeons.group.70",all) && flag("dungeons.scanMimic",true));
+            setFlag("dungeons.group."+DungeonTools.PARTY_STATS,map || party && flag("dungeons.showPlayerPerformances",false));
+            setFlag("dungeons.group."+DungeonTools.HISTORY,extras && flag("dungeons.logDungeons",false));
+            setFlag("dungeons.group."+DungeonTools.ROOM_EDITOR,!textOption("dungeons.customRooms","[]").equals("[]") ||
+                extras && (flag("dungeons.autoFetchRooms",false) || flag("dungeons.notifyMapUpdates",false)));
+            int color=option("dungeons.starColor",1,VisualFeatures.PALETTE.length);
+            setOption("dungeons.radarColor",color);
+            setOption("dungeons.boxColor",color);
+            setFlag("dungeons.splitMapModules",true);
+        }
         public void load() {
             boolean existingConfig=Files.exists(file);
             if (existingConfig) try (var in = Files.newInputStream(file)) { data.load(in); }
             catch (IOException ignored) { }
+            migrateDungeonModules();
             // Existing installs without a saved choice used the client font by default.
             // Save that choice, while fresh installs start with Minecraft's font.
             if(!data.containsKey("visual.hudFont"))

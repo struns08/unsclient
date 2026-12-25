@@ -1,6 +1,9 @@
 package dev.uns.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import dev.uns.client.dungeon.DungeonCatalog;
+import dev.uns.client.dungeon.DungeonHistory;
+import dev.uns.client.dungeon.RoomCommands;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.PlayerFaceExtractor;
@@ -73,6 +76,7 @@ public final class UnsScreen extends Screen {
     private interface RowDraw { void draw(float x,float y,float w,float h); }
 
     private boolean moduleEnabled(int i) {
+        if(DungeonTools.isModule(i)) return DungeonTools.group(i);
         return switch(i) {
             case 0 -> false;
             case 1 -> UnsClient.STATS.trackLocations;
@@ -125,7 +129,6 @@ public final class UnsScreen extends Screen {
             case 56 -> CustomHotbar.enabled();
             case 57 -> CustomChat.enabled();
             case 58 -> CustomChat.globalFont();
-            case 59 -> DungeonTools.enabled();
             case 61 -> ProgrammableFarmer.enabled();
             case 62 -> RedSandFarmer.enabled();
             case 63 -> PictureInPicture.enabled();
@@ -184,7 +187,7 @@ public final class UnsScreen extends Screen {
             .append('|').append(forceRedraw).append('|').append(UnsClient.STATS.flag("uiAnimations",true));
         if(searchFocus || textEditing) sig.append('|').append((now/530_000_000L)&1);
         long mask=0;
-        for(int i=0;i<MODULE_NAMES.length;i++) if(moduleEnabled(i)) mask|=1L<<i;
+        for(int i=0;i<MODULE_NAMES.length;i++) mask=31*mask+(moduleEnabled(i)?1:0);
         sig.append('|').append(mask);
         if(dialog==8) sig.append(CrystalSharing.status());
         String signature=sig.toString();
@@ -312,7 +315,7 @@ public final class UnsScreen extends Screen {
         ui.clipped("Today "+duration(UnsClient.STATS.daily(LocalDate.now())),72,cy+29,sw-84,12,Ui.DIM,false);
     }
     private float modulesSubnav(float y,boolean compact) {
-        float rowH=compact?26:30;
+        float rowH=compact?23:27;
         for(int i=0;i<MODULE_GROUPS.length;i++) {
             float hv=ui.hover("sub"+i,16,y,SIDE_W-24,rowH);
             boolean on=i==selectedModuleGroup;
@@ -638,7 +641,24 @@ public final class UnsScreen extends Screen {
         "Puzzler Solver","Commission HUD","Powder HUD","Crystal Hollows Minimap","Auto Clicker",
         "Experimentation Solver","Block Breaking Particles","Ghost Outline","Fancy Bars",
         "Item Rarity","Hide Player in Third Person","Ability Ready","Custom Glow","Freelook","Hide Player Fire","Slayer Assist","Rare Drop Alerts",
-        "Ability Cooldown HUD","Event Alerts","Forge Reminder","Fire Sale Alerts","","Fuel Notifications","Zealot Outline","Hide XP Balls","","Sack Notifications","Completed Commission","Sack Value","Party Assist","Copy Message","Metal Detector Solver","Item Search","Commission Highlight","Fishing Timer","Storage Preview","Treasure Chest Solver","Pet Display","Quick Fish","Grab Crafted Items from Sacks","Drill Lore Cleanup","HOTM Helper","Custom Profit Tracker","Crafting Helper","Secret Stuff","Forge Timer","Hide Enchant Descriptions","Player Glow","Zoom","Fullbright","Held Item Visuals","Custom Hotbar","Custom Chat","Custom Font","Dungeons","Custom Outline","Programmable Farmer","Red Sand/Mycelium Farmer","Picture in Picture","Diana","Slot Swapping"
+        "Ability Cooldown HUD","Event Alerts","Forge Reminder","Fire Sale Alerts","","Fuel Notifications","Zealot Outline","Hide XP Balls","","Sack Notifications","Completed Commission","Sack Value","Party Assist","Copy Message","Metal Detector Solver","Item Search","Commission Highlight","Fishing Timer","Storage Preview","Treasure Chest Solver","Pet Display","Quick Fish","Grab Crafted Items from Sacks","Drill Lore Cleanup","HOTM Helper","Custom Profit Tracker","Crafting Helper","Secret Stuff","Forge Timer","Hide Enchant Descriptions","Player Glow","Zoom","Fullbright","Held Item Visuals","Custom Hotbar","Custom Chat","Custom Font","Run Overview","Custom Outline","Programmable Farmer","Red Sand/Mycelium Farmer","Picture in Picture","Diana","Slot Swapping",
+        "Dungeon Map",
+        "Dungeon Secrets",
+        "Room Puzzles",
+        "Dungeon Mobs",
+        "Dungeon Bosses",
+        "Floor 7",
+        "Dungeon Party",
+        "Dungeon Loot",
+        "Dungeon Extras",
+        "Dungeon Info",
+        "Wither Doors",
+        "Star Mob Radar",
+        "Star Mob Boxes",
+        "Mimic Finder",
+        "Party Stats",
+        "Dungeon History",
+        "Room Editor"
     };
     private static final String[] MODULE_DESCRIPTIONS={
         "",
@@ -696,36 +716,65 @@ public final class UnsScreen extends Screen {
         "Outlines selected player usernames through walls with a configurable color.",
         "Hold C to zoom; scroll to adjust magnification and release to restore normal view.",
         "Brightens dark areas without changing your saved brightness setting.",
-        "Adjust held-item size, hand position, swing speed and animation cutoff.",
+        "Adjust main-hand item size, position and swing animation.",
         "A translucent rounded hotbar with a smoothly moving selected-slot outline.",
         "Animated chat panel with configurable history and a hold-to-peek key.",
         "Apply the selected font to default Minecraft text.",
-        "Terminal hints and Skyblocker room solvers, secrets, map, and Dungeon tools.",
+        "Score, milestones, deaths, run splits and the next objective.",
         "Outlines visible mobs by name or mob type. Walls hide the outline.",
         "Hold attack and alternate between two lanes when both X and Z stop changing.",
         "Mine a looping route with a shovel and optional boosts.",
         "F11 toggles a floating preview on Windows or X11.",
         "Mythological creatures, Griffin burrows, nearest warp, party waypoints and profit.",
-        "Pair inventory, hotbar or armor slots. Shift-click to swap their items."
+        "Pair inventory, hotbar or armor slots. Shift-click to swap their items.",
+        "Scan rooms on entry, dim unvisited rooms and label the minimap.",
+        "Secret waypoints, item hints, chimes, interaction history and sync.",
+        "Ten room solvers, including Waterboard One Flow and Teleport Maze.",
+        "Starred mobs, class glow, dangerous enemies and item visibility.",
+        "Blood camp, Professor, Livid, Terracotta and clean boss endings.",
+        "Terminals, devices, Goldor waypoints and live progress on F7 and M7.",
+        "Party Finder filters, Spirit Leap, teammate health and party notices.",
+        "Chest profit, Croesus, Kismet feathers, salvage and rare drops.",
+        "Race routes, instance cooldowns, Architect notices and chat filters.",
+        "Secrets, S+ target, deaths, crypts, score and Mimic in one panel.",
+        "Highlight the next locked doors and view the route to Blood.",
+        "Show starred enemies and minibosses on the dungeon map.",
+        "Draw colored boxes around starred mobs in the world.",
+        "Find the Mimic room on F6, F7, M6 and M7.",
+        "Review observed clears, secrets, deaths and room visits by player.",
+        "Save layouts, browse runs and compare floor statistics and graphs.",
+        "Save new rooms, add signatures and manage personal room data."
     };
     private static final String[] MODULE_ICONS={"clock","pin","flag","user","search","cube","hud","bolt","map","cursor",
-        "wand","sparkle","eye","bar","star","user","bell","target","eye","flame","sword","gem","clock","calendar","anvil","gem","bell","bolt","eye","eye","lock","bell","check","gem","user","layers","search","search","check","clock","cube","lock","star","fish","package","wrench","gem","bar","cube","star","anvil","layers","user","search","sparkle","wand","hud","bell","layers","map","target","keyboard","map","hud","target","layers"};
+        "wand","sparkle","eye","bar","star","user","bell","target","eye","flame","sword","gem","clock","calendar","anvil","gem","bell","bolt","eye","eye","lock","bell","check","gem","user","layers","search","search","check","clock","cube","lock","star","fish","package","wrench","gem","bar","cube","star","anvil","layers","user","search","sparkle","wand","hud","bell","layers","clock","target","keyboard","map","hud","target","layers",
+        "map",
+        "pin",
+        "wand",
+        "target",
+        "sword",
+        "keyboard",
+        "user",
+        "package",
+        "sparkle",
+        "hud","lock","target","cube","search","user","bar","wrench"
+    };
     // Card order follows how features are used together. IDs stay stable for saved settings.
     private static final int[][] MODULE_GROUPS={
         {37,40,33,48,34,35,1,42,39,54,11,49}, // General: storage, social, trackers, display
         {6,2,3,7,46,8},                     // Mining: commissions, progression, navigation
         {20,28},                             // Combat
         {47,44,45,18,15,9,43,61,62,64,65},              // Utility: inventory, camera, input
-        {4,5,36,41,10,59},                  // Solvers: mining tasks, experimentation, dungeons
+        {4,5,36,41,10},                  // Solvers: mining tasks and experimentation
         {56,13,57,58,50,55,53,14,51,38,60,17,52,12,19,29,63}, // Visuals: HUD, view, items, highlights
         {32,16,22,27,24,21,31,23,25},       // Notifications: mining, drops, events
+        DungeonTools.GROUPS,                 // Dungeons
         {37}                                // Custom
     };
-    private static final String[] GROUP_NAMES={"General","Mining","Combat","Utility","Solvers","Visuals","Notifications","Custom"};
-    private static final int[] GROUP_TINT={0xffa997ff,0xff53cbb7,0xffdf8067,0xfff4b663,0xffd18be4,0xff81a8d2,0xffa8bf79,0xffa997ff};
+    private static final String[] GROUP_NAMES={"General","Mining","Combat","Utility","Solvers","Visuals","Notifications","Dungeons","Custom"};
+    private static final int[] GROUP_TINT={0xffa997ff,0xff53cbb7,0xffdf8067,0xfff4b663,0xffd18be4,0xff81a8d2,0xffa8bf79,0xffeb8c67,0xffa997ff};
 
     private boolean hasConfig(int i) {
-        return i==2 || i==3 || i==4 || i==5 || i==6 || i==7 || i==8 || i==9 || i==10 || i==12 || i==13 || i==14 || i==15 || i==16 || i==17 || i==18 || i==20 || i==21 || i==22 || i==23 || i==24 || i==25 || i==27 || i==28 || i==31 || i==32 || i==33 || i==34 || i==37 || i==39 || i==41 || i==42 || i==43 || i==45 || i==46 || i==47 || i==48 || i==49 || i==50 || i==52 || i==53 || i==55 || i==56 || i==57 || i==58 || i==59 || i==60 || i==61 || i==62 || i==64 || i==65;
+        return i>=66 || i==2 || i==3 || i==4 || i==5 || i==6 || i==7 || i==8 || i==9 || i==10 || i==12 || i==13 || i==14 || i==15 || i==16 || i==17 || i==18 || i==20 || i==21 || i==22 || i==23 || i==24 || i==25 || i==27 || i==28 || i==31 || i==32 || i==33 || i==34 || i==37 || i==39 || i==41 || i==42 || i==43 || i==45 || i==46 || i==47 || i==48 || i==49 || i==50 || i==52 || i==53 || i==55 || i==56 || i==57 || i==58 || i==59 || i==60 || i==61 || i==62 || i==64 || i==65;
     }
     private float modules(float w,long now) {
         float gap=12,minCard=252;
@@ -795,7 +844,8 @@ public final class UnsScreen extends Screen {
         }
     }
     private void toggleModule(int index) {
-        switch(index) {
+        if(DungeonTools.isModule(index)) DungeonTools.toggle(index);
+        else switch(index) {
 
             case 0 -> {return;}
             case 1 -> UnsClient.STATS.trackLocations=!UnsClient.STATS.trackLocations;
@@ -853,10 +903,6 @@ public final class UnsScreen extends Screen {
             case 56 -> UnsClient.STATS.setFlag("customHotbar",!moduleEnabled(index));
             case 57 -> { UnsClient.STATS.setFlag("customChat",!moduleEnabled(index)); CustomChat.refresh(); }
             case 58 -> { UnsClient.STATS.setFlag("customGameFont",!moduleEnabled(index)); CustomChat.refresh(); }
-            case 59 -> {
-                UnsClient.STATS.setFlag("dungeons",!DungeonTools.enabled());
-                DungeonTools.apply();
-            }
             case 61 -> ProgrammableFarmer.setEnabled(!ProgrammableFarmer.enabled());
             case 62 -> {
                 UnsClient.STATS.setFlag("redSandFarmer",!RedSandFarmer.enabled());
@@ -1079,12 +1125,221 @@ public final class UnsScreen extends Screen {
             ui.segmented(id,x+w-18-cw,y+(h-32)/2,32,choices,selected,minW,i->act(()->change.accept(i)).run());
         });
     }
-    private Row dungeonOption(DungeonTools.Option option,String detail) {
-        boolean enabled=option.enabled();
-        return toggleRow(option.title(),detail,enabled,()->{
-            UnsClient.STATS.setFlag(option.key(),!enabled);
-            DungeonTools.apply();
-        });
+    private void dungeonRows(List<Row> rows,int index) {
+        if(index==66) {
+            rows.add(actionRow("Scan loaded rooms",DungeonHistory.location(),"Rescan",true,()->dungeonNotice=DungeonHistory.rescan()));
+            rows.add(actionRow("Floor layout","Inspect the current or latest scanned map.","View map",false,()->dungeonNotice=DungeonHistory.preview(this,false)));
+        }
+        if(index==67) markerRows(rows);
+        if(index==72) rows.add(actionRow("Reparty",confirmReparty?"Disband and reinvite all online members?":"Re-form your party as leader.",
+            confirmReparty?"Confirm":"Reparty",false,()->{
+                if(!confirmReparty) {confirmReparty=true;return;}
+                confirmReparty=false;
+                dungeonNotice=dev.uns.client.dungeon.DungeonParty.reparty()==1?"Reinviting party members.":"Check party leadership and online members.";
+            }));
+        for(var o:DungeonTools.OPTIONS) if(o.group()==index) {
+            rows.add(toggleRow(o.title(),o.detail(),o.enabled(),()->UnsClient.STATS.setFlag(o.key(),!o.enabled())));
+        }
+        switch(index) {
+            case 59 -> {
+                rows.add(dungeonSlider("cryptsThreshold","Crypt score threshold",250,100,300));
+                for(int score:new int[]{270,300}) rows.add(textListRow("dungeons.message"+score,score+" message",
+                    "Title and optional party message. Use [score].","",score+" Score Reached!"));
+                rows.add(textListRow("dungeons.cryptMessage","Crypt message","Use [crypts] and [missing] for the counts.","","Missing [missing] crypts!"));
+            }
+            case 66 -> {
+                if(UnsClient.peekRoomsKey!=null) rows.add(moduleKeyRow(UnsClient.peekRoomsKey,"Peek rooms","Hold to show room names and secrets."));
+                rows.add(dungeonChoice("borderStyle","Map border","Solid","Rainbow"));
+                rows.add(dungeonSlider("borderWidth","Border width",1,1,5));
+                rows.add(dungeonSlider("borderSpeed","Rainbow cycles per minute",6,1,24));
+                rows.add(dungeonSlider("headSize","Player head size",6,3,12));
+                rows.add(dungeonChoice("checkStyle","Checkmarks","Regular","Vanilla"));
+                rows.add(dungeonSlider("markScale","Checkmark size (%)",100,50,200));
+                for(var entry:List.of("mapBackground Map background","borderColor Border color",
+                    "trapColor Trap color","headBorderColor Head border")) {
+                    String[] pair=entry.split(" ",2);
+                    rows.add(dungeonTint(pair[0],pair[1]));
+                    if(pair[0].endsWith("Background")) rows.add(dungeonSlider(pair[0]+"Alpha",pair[1]+" opacity (%)",70,0,100));
+                }
+                rows.add(dungeonSlider("mapSize","Map size in GUI pixels",128,64,240));
+                rows.add(dungeonChoice("roomLabels","Room labels","Both","Name","Secrets"));
+                rows.add(textListRow("dungeons.preview","Room preview","Enter part of a room name for a top-down preview.","","Example  Slime"));
+                rows.add(actionRow("Preview room","Inspect a room outside a run.","Preview",false,()->
+                    dev.uns.client.dungeon.DungeonManager.preview(this)));
+            }
+            case 67 -> {
+                rows.add(dungeonChoice("waypointStyle","Secret markers","Box","Outline","Text"));
+                rows.add(textListRow("dungeons.chime","Chime sound","Minecraft sound ID.","","entity.experience_orb.pickup"));
+                rows.add(dungeonSlider("pitch","Chime pitch in tenths",10,5,20));
+                rows.add(actionRow("Test chime","Preview the selected sound.","Play",false,dev.uns.client.dungeon.DungeonManager::chime));
+                for(String k:List.of("chest","trapped","locked","wither","lever"))
+                    rows.add(colorRow(k.substring(0,1).toUpperCase(Locale.ROOT)+k.substring(1)+" color","dungeons.clicked."+k,
+                        switch(k){case "locked"->2;case "wither"->8;case "lever"->1;default->5;}));
+            }
+            case 69 -> {
+                rows.add(colorRow("Starred mob color","dungeons.starColor",1));
+                rows.add(colorRow("Fel color","dungeons.felColor",8));
+            }
+            case 70 -> {
+                rows.add(colorRow("Livid color","dungeons.lividColor",2));
+                rows.add(textListRow("dungeons.lividText","Livid message","Use [name] and [color].","","[color] · [name]"));
+            }
+            case 71 -> rows.add(dungeonChoice("goldorStyle","Goldor markers","Box","Outline","Text"));
+            case 72 -> {
+                rows.add(textListRow("dungeons.partyFilter","Party filter","Highlight a matching floor, class or note.","","Example  F7"));
+                rows.add(dungeonSlider("partyLevelMin","Minimum class level",0,0,50));
+                for(String name:List.of("Mimic","Prince","Bat"))
+                    rows.add(textListRow("dungeons.message"+name,name+" message","Optional party announcement.","",name+" dead!"));
+                rows.add(textListRow("dungeons.leapMessage","Leap message","Use [name] for the selected player.","","Leaped to [name]!"));
+                rows.add(textListRow("dungeons.lowSound","Low health sound","Minecraft sound ID.","","block.anvil.land"));
+                rows.add(dungeonSlider("lowRepeat","Low health alert repeats",5,1,10));
+                rows.add(dungeonSlider("lowPitch","Low health pitch in tenths",10,5,20));
+            }
+            case 73 -> {
+                rows.add(dungeonChoice("price","Bazaar pricing","Instant Sell","Instant Buy"));
+                rows.add(dungeonSlider("neutral","Neutral threshold in thousands",1,0,100));
+                rows.add(colorRow("Profit color","dungeons.profitColor",5));
+                rows.add(colorRow("Loss color","dungeons.lossColor",2));
+                rows.add(colorRow("Unknown price color","dungeons.unknownColor",1));
+                rows.add(noteRow("Recolored dungeon items","Available in Options → Resource Packs.","Enable the optional pack to recolor dungeon items."));
+            }
+            case 74 -> {
+                rows.add(dungeonChoice("race","Race route","Ruins","Mushroom","Core"));
+                rows.add(dungeonChoice("mode","Race rules","Nothing","No abilities","No pearls","Any"));
+                rows.add(dungeonChoice("return","Return route","One way","Return"));
+                rows.add(dungeonSlider("lookAhead","Visible route points",3,1,12));
+                rows.add(colorRow("Route color","dungeons.raceColor",4));
+            }
+            case DungeonTools.INFO -> {
+                rows.add(dungeonChoice("infoPosition","Info panel","Under map","Separate","Split in boss"));
+                rows.add(dungeonTint("infoBackground","Info background"));
+                rows.add(dungeonSlider("infoBackgroundAlpha","Background opacity (%)",70,0,100));
+            }
+            case DungeonTools.DOORS -> {
+                rows.add(dungeonSlider("doorsAhead","Closed doors ahead",2,0,10));
+                rows.add(dungeonChoice("doorStyle","Door style","Outline","Fill","Both"));
+                rows.add(dungeonTint("doorColor","Door highlight"));
+                rows.add(dungeonTint("witherColor","Wither doors on map"));
+                var route=DungeonHistory.doors();
+                if(route.isEmpty()) rows.add(infoRow("Route to Blood","No locked doors detected on the loaded route."));
+                int step=1;
+                for(var door:route) rows.add(infoRow((step++)+" · "+door.name(),door.description()));
+            }
+            case DungeonTools.RADAR -> {
+                rows.add(colorRow("Radar dots","dungeons.radarColor",1));
+                rows.add(dungeonSlider("radarSize","Radar head size",6,3,12));
+                rows.add(dungeonTint("radarBorderColor","Radar border"));
+                rows.add(infoRow("Dungeon Map","Turning on the radar also enables the minimap."));
+            }
+            case DungeonTools.STAR_BOXES -> {
+                rows.add(colorRow("Box color","dungeons.boxColor",1));
+                rows.add(infoRow("Starred enemies","Use Star Mob Radar for map icons and Dungeon Mobs for glow."));
+            }
+            case DungeonTools.MIMIC -> {
+                rows.add(infoRow("Mimic scan",DungeonHistory.mimicStatus()));
+                rows.add(dungeonTint("mimicColor","Mimic room color"));
+                rows.add(textListRow("dungeons.extraMimic","Mimic phrases","Other kill messages.","","Mimic gone, Mimic slain"));
+                rows.add(infoRow("Party announcements","Enable Mimic message in Dungeon Party to share the kill."));
+            }
+            case DungeonTools.PARTY_STATS -> partyStatsRows(rows);
+            case DungeonTools.HISTORY -> historyRows(rows);
+            case DungeonTools.ROOM_EDITOR -> roomEditorRows(rows);
+        }
+        if(index==59 || index==66 || index==71 || index==DungeonTools.INFO)
+            rows.add(actionRow("Position and size","Move and resize dungeon overlays.","HUD editor",false,this::openHudEditor));
+    }
+    private static final String[] ROOM_TYPES={"Normal","Rare","Puzzle","Trap","Champion","Fairy","Entrance","Blood"};
+    private static final String[] HISTORY_FLOORS={"All floors","E","F1","F2","F3","F4","F5","F6","F7","M1","M2","M3","M4","M5","M6","M7"};
+    private String dungeonNotice="",confirmRemove="",statsPlayer="";
+    private boolean confirmReparty,showMarkers,statsRooms;
+
+    private void resetDungeonDialog() {
+        dungeonNotice=confirmRemove=statsPlayer="";
+        confirmReparty=showMarkers=statsRooms=false;
+    }
+    private void historyRows(List<Row> rows) {
+        int floor=DungeonTools.number("historyFloor",0,HISTORY_FLOORS.length);
+        String selected=floor==0?"":HISTORY_FLOORS[floor];
+        rows.add(stepSlider("dungeons.historyFloor","Floor","Filter saved runs and statistics.",0,HISTORY_FLOORS.length,i->HISTORY_FLOORS[i]));
+        rows.add(actionRow("Saved layouts","Browse recorded runs, newest first.","Browse",true,
+            ()->DungeonHistory.open(this,DungeonHistory.View.LAYOUTS,selected)));
+        rows.add(actionRow("Room statistics","See averages and how often each room appears.","View stats",false,
+            ()->DungeonHistory.open(this,DungeonHistory.View.ROOMS,selected)));
+        rows.add(actionRow("Secret graph","Compare total secrets across complete scans.","View graph",false,
+            ()->DungeonHistory.open(this,DungeonHistory.View.SECRETS,selected)));
+        rows.add(actionRow("Current layout","View the current or most recent scan.","View map",false,
+            ()->dungeonNotice=DungeonHistory.preview(this,false)));
+        rows.add(actionRow("Import layout","Preview an IllegalMap layout from your clipboard.","Paste & view",false,
+            ()->dungeonNotice=DungeonHistory.preview(this,true)));
+    }
+    private void partyStatsRows(List<Row> rows) {
+        rows.add(choicesRow("Report","Current run",new String[]{"Players","Room visits"},statsRooms?1:0,i->{
+            statsRooms=i==1;statsPlayer="";dScroll=dTarget=0;
+        }));
+        if(!statsRooms) {
+            var players=DungeonHistory.players();
+            if(players.isEmpty()) rows.add(infoRow("Party stats","Enable this module and start a run to collect player activity."));
+            for(var player:players) rows.add(actionRow(player.name(),player.description(),"Visits",false,()->{
+                statsPlayer=player.name();statsRooms=true;dScroll=dTarget=0;
+            }));
+            rows.add(noteRow("Observed activity","Clear credit is based on player positions when the room checkmark appears.",
+                "A question mark means no secret finds were observed or shared."));
+        } else {
+            if(!statsPlayer.isEmpty()) rows.add(actionRow(statsPlayer,"Room times for this player.","All players",false,()->statsPlayer=""));
+            var visits=DungeonHistory.visits(statsPlayer);
+            if(visits.isEmpty()) rows.add(infoRow("Room visits","No rooms recorded yet."));
+            for(var room:visits) rows.add(infoRow(room.name(),room.description()));
+        }
+    }
+    private void roomEditorRows(List<Row> rows) {
+        rows.add(infoRow("Current room",DungeonHistory.location()));
+        rows.add(textListRow("dungeons.editorName","Room name","Spaces are supported.","","Example  Hidden Hall"));
+        rows.add(stepSlider("dungeons.editorType","Room type","New room category.",0,ROOM_TYPES.length,i->ROOM_TYPES[i]));
+        rows.add(dungeonSlider("editorSecrets","Secrets",0,0,99));
+        rows.add(dungeonChoice("editorClear","Clear type","Mob","Miniboss"));
+        rows.add(actionRow("New room","Save the room you are standing in.","Save room",true,()->saveRoom(false)));
+        rows.add(actionRow("Additional signature","Match this room to the existing name above.","Add signature",false,()->saveRoom(true)));
+        for(String name:DungeonCatalog.personalRooms()) {
+            boolean confirm=confirmRemove.equals(name);
+            rows.add(actionRow(name,confirm?"Remove personal data for this room?":"Personal room definition",confirm?"Confirm":"Remove",false,()->{
+                if(!confirm) {confirmRemove=name;return;}
+                confirmRemove="";dungeonNotice=DungeonCatalog.remove(name);
+            }));
+        }
+    }
+    private void saveRoom(boolean signature) {
+        dungeonNotice=DungeonCatalog.saveRoom(DungeonTools.text("editorName",""),
+            ROOM_TYPES[DungeonTools.number("editorType",0,ROOM_TYPES.length)],DungeonTools.number("editorSecrets",0,100),
+            DungeonTools.number("editorClear",0,2)==1,signature);
+        confirmRemove="";
+    }
+    private void markerRows(List<Row> rows) {
+        rows.add(actionRow("Personal markers","Edit room pins and correct secret progress.",showMarkers?"Collapse":"Manage",false,()->showMarkers=!showMarkers));
+        if(!showMarkers) return;
+        rows.add(infoRow("Room coordinates",RoomCommands.coordinates()));
+        rows.add(textListRow("dungeons.markerName","Marker name","Up to 64 characters.","","Example  Lever"));
+        rows.add(textListRow("dungeons.markerCoords","Relative X Y Z","Blank uses target.","","Example  12 69 15"));
+        rows.add(actionRow("Save marker","Save at the target block or relative position.","Save",true,
+            ()->dungeonNotice=RoomCommands.pin(DungeonTools.text("markerCoords",""),DungeonTools.text("markerName",""))));
+        rows.add(actionRow("Remove marker","Use the same position to remove a marker.","Remove",false,
+            ()->dungeonNotice=RoomCommands.pin(DungeonTools.text("markerCoords",""),null)));
+        rows.add(dungeonSlider("markerIndex","Secret number",1,1,99));
+        rows.add(actionRow("Mark found","Hide the selected secret marker.","Found",false,
+            ()->dungeonNotice=RoomCommands.progress(1+DungeonTools.number("markerIndex",0,99),true)));
+        rows.add(actionRow("Mark missing","Show the selected secret again.","Missing",false,
+            ()->dungeonNotice=RoomCommands.progress(1+DungeonTools.number("markerIndex",0,99),false)));
+        rows.add(actionRow("Reset progress","Show all markers for this room.","Reset",false,
+            ()->dungeonNotice=RoomCommands.progress(0,false)));
+    }
+    private Row dungeonTint(String key,String title) {
+        String[] names={"Default","Black","White","Teal","Gold","Red","Green","Blue","Purple","Pink"};
+        return stepSlider("dungeons."+key,title,"Map colors",0,names.length,i->names[i]);
+    }
+    private Row dungeonSlider(String key,String title,int initial,int min,int max) {
+        return stepSlider("dungeons."+key,title,"Range "+min+"–"+max,initial-min,max-min+1,i->Integer.toString(i+min));
+    }
+    private Row dungeonChoice(String key,String title,String... values) {
+        return choicesRow(title,"Select a mode.",values,DungeonTools.number(key,0,values.length),i->UnsClient.STATS.setOption("dungeons."+key,i));
     }
     private Row gameFontRow() {
         return choicesRow("Typeface","Shared by chat and hotbar.",CustomChat.FACE_NAMES,
@@ -1207,7 +1462,7 @@ public final class UnsScreen extends Screen {
                 if(textSelectAll && !shown.isEmpty())
                     g.round(fx+10,by+6,ui.width(shown,13.5f,false)+4,22,5,Ui.alpha(Ui.ACCENT,.3f));
                 if(shown.isEmpty()) ui.clipped(key.startsWith("partyRule.")?(key.endsWith(".trigger")?"!warp":"/p warp"):
-                    key.equals("completedCommissionText")?"Enter title text...":key.endsWith("Types")?"Enter mob types...":"Enter comma-separated names...",fx+12,ty,textInner,13.5f,Ui.DIM,false);
+                    key.startsWith("dungeons.")?label+"...":key.equals("completedCommissionText")?"Enter title text...":key.endsWith("Types")?"Enter mob types...":"Enter comma-separated names...",fx+12,ty,textInner,13.5f,Ui.DIM,false);
                 else ui.text(shown,fx+12,ty,13.5f,Ui.TEXT,false);
                 if(((System.nanoTime()/530_000_000L)&1)==0) {
                     float caret=fx+12+ui.width(textDraft.substring(start,Math.min(textCursor,textDraft.length())),13.5f,false);
@@ -1238,6 +1493,7 @@ public final class UnsScreen extends Screen {
     // Module configuration dialog
     // =====================================================================================
     private void openDialog(int index) {
+        resetDungeonDialog();
         partyEditor=-1;
         routeExpanded=false;soundList=false;confirmTrackerReset=0;
         if(index==62) RedSandFarmer.route.load();
@@ -1314,8 +1570,10 @@ public final class UnsScreen extends Screen {
         ui.scrollbar(dx+dw-9,ly+6,lh-12,dScroll,dMax);
         float fy=dy+dh-foot;
         g.fill(dx+1,fy,dw-2,1,Ui.BORDER);
-        ui.icon("check",dx+pad,fy+(foot-16)/2,16,Ui.OK);
-        ui.text("Changes are saved automatically",dx+pad+24,fy+(foot-13*Ui.LH)/2,13,Ui.DIM,false);
+        boolean notice=DungeonTools.isModule(dialog) && !dungeonNotice.isBlank();
+        ui.icon(notice?"info":"check",dx+pad,fy+(foot-16)/2,16,notice?Ui.ACCENT2:Ui.OK);
+        ui.clipped(notice?dungeonNotice:"Changes are saved automatically",dx+pad+24,fy+(foot-13*Ui.LH)/2,
+            dw-pad*2-324,13,notice?Ui.TEXT:Ui.DIM,false);
         float bx=dx+dw-pad-120;
         ui.button("dlgDone",bx,fy+(foot-40)/2,120,40,"Done",Ui.Kind.PRIMARY,false,this::closeDialog);
         if(dialog!=8 && dialog!=26) {
@@ -1913,7 +2171,7 @@ public final class UnsScreen extends Screen {
         return choicesRow(label,detail,choices,Diana.option(key,initial,choices.length),i->UnsClient.STATS.setOption("diana."+key,i));
     }
     private Row dianaEditor() {
-        return actionRow("Position and size","Move and resize the warp and tracker panels.","Open HUD editor",false,this::openHudEditor);
+        return actionRow("Position and size","Move and resize the Diana trackers.","Open HUD editor",false,this::openHudEditor);
     }
     private boolean soundList;
     private int soundOffset;
@@ -1946,10 +2204,9 @@ public final class UnsScreen extends Screen {
                 rows.add(dianaSlider("outline","Outline Width","Line width when using Block Outline.",1,1,10));
             }
             case 2 -> {
-                rows.add(dianaToggle("warp",false,"Nearest Warp","Suggest a faster Hub warp for the current target."));
+                rows.add(dianaToggle("warp",false,"Nearest Warp","Show a faster Hub warp in the center of the screen."));
                 rows.add(moduleKeyRow(UnsClient.dianaWarpKey,"Warp Key","Press to use the suggested warp."));
                 rows.add(dianaSlider("difference","Warp Distance","Minimum number of blocks saved by warping.",10,0,200));
-                rows.add(dianaEditor());
                 rows.add(noteRow("Ignored Warps","Enabled entries are skipped when selecting a warp.","Taylor is ignored by default."));
                 for(var warp:DianaRules.WARPS) rows.add(dianaToggle("ignore."+warp.command(),warp.command().equals("taylor"),
                     warp.name(),"/warp "+warp.command()));
@@ -2046,6 +2303,10 @@ public final class UnsScreen extends Screen {
             rows.add(choicesRow(index==37?"Terminal style":"HUD design","Follow default uses the global HUD design.",
                 new String[]{"Follow default","Minecraft Light","Minecraft Dark","Clear Glass"},
                 HudStyle.choiceFor(index),i->HudStyle.setChoice(index,i)));
+        if(DungeonTools.isModule(index)) {
+            dungeonRows(rows,index);
+            return rows;
+        }
         switch(index) {
             case 65 -> {
                 rows.add(moduleKeyRow(UnsClient.slotSwapKey,"Pair / unpair slots","Press over two slots to link them. Press again on either to unlink."));
@@ -2055,20 +2316,6 @@ public final class UnsScreen extends Screen {
             case 64 -> dianaRows(rows);
             case 61 -> farmerRows(rows);
             case 62 -> redSandRows(rows);
-            case 59 -> {
-                rows.add(dungeonOption(DungeonTools.TERMINALS,"Show the next clicks in Floor 7 terminals."));
-                if (DungeonTools.hasProvider()) {
-                    rows.add(actionRow("Skyblocker settings","Advanced Dungeon settings and waypoint appearance.",
-                        "Open",false,()->DungeonTools.openProviderSettings(this)));
-                } else {
-                    rows.add(noteRow("Skyblocker companion","World puzzles, secrets and the map require Skyblocker for Minecraft 26.3.",
-                        "The UNS terminal hints work on their own."));
-                }
-                rows.add(noteRow("Room puzzle solvers","Each solver has its own switch.","Uses Skyblocker's original room solver."));
-                for (var option : DungeonTools.PUZZLES) rows.add(dungeonOption(option,"Skyblocker room solver."));
-                rows.add(noteRow("Dungeon tools","Secrets, navigation, boss tools and rewards.","Uses the installed Skyblocker engine."));
-                for (var option : DungeonTools.FEATURES) rows.add(dungeonOption(option,"Skyblocker Dungeon feature."));
-            }
             case 58 -> rows.add(gameFontRow());
             case 57 -> {
                 rows.add(gameFontRow());
@@ -2102,17 +2349,15 @@ public final class UnsScreen extends Screen {
                     value->UnsClient.STATS.setOption("customHotbarOpacity",20+Math.round(value*80))));
             }
             case 55 -> {
-                for(String hand:new String[]{"Main","Off"}) {
-                    String key="heldItem"+hand;
-                    int size=UnsClient.STATS.option(key+"Size",100,151);
-                    rows.add(sliderRow(hand+" hand size","Scale the held item from 25% to 150%.",size+"%",(size-25)/125f,
-                        value->UnsClient.STATS.setOption(key+"Size",25+Math.round(value*125))));
-                    for(String axis:new String[]{"X","Y","Z"}) {
-                        int offset=UnsClient.STATS.option(key+axis,100,201);
-                        rows.add(sliderRow(hand+" hand "+axis,axis.equals("X")?"Move left or right.":axis.equals("Y")?"Move down or up.":"Move farther away or closer.",
-                            String.format(java.util.Locale.ROOT,"%+.2f",(offset-100)/100f),offset/200f,
-                            value->UnsClient.STATS.setOption(key+axis,Math.round(value*200))));
-                    }
+                int size=UnsClient.STATS.option("heldItemMainSize",100,151);
+                rows.add(sliderRow("Main hand size","Scale the held item from 25% to 150%.",size+"%",(size-25)/125f,
+                    value->UnsClient.STATS.setOption("heldItemMainSize",25+Math.round(value*125))));
+                for(String axis:new String[]{"X","Y","Z"}) {
+                    String key="heldItemMain"+axis;
+                    int offset=UnsClient.STATS.option(key,100,201);
+                    rows.add(sliderRow("Main hand "+axis,axis.equals("X")?"Move left or right.":axis.equals("Y")?"Move down or up.":"Move farther away or closer.",
+                        String.format(java.util.Locale.ROOT,"%+.2f",(offset-100)/100f),offset/200f,
+                        value->UnsClient.STATS.setOption(key,Math.round(value*200))));
                 }
                 int speed=HeldItemVisuals.swingSpeed(), minimum=HeldItemVisuals.MIN_SWING_SPEED;
                 rows.add(sliderRow("Swing speed","Timing of the first-person swing animation.",speed+"%",(speed-minimum)/(300f-minimum),
@@ -2120,12 +2365,10 @@ public final class UnsScreen extends Screen {
                 int cutoff=HeldItemVisuals.animationCutoff();
                 rows.add(sliderRow("Animation cutoff","Restart repeated swings at this point. 100% plays the full swing.",cutoff+"%",(cutoff-1)/99f,
                     value->UnsClient.STATS.setOption("heldItemAnimationCutoff",1+Math.round(value*99))));
-                rows.add(actionRow("Reset held items","Restore size, positions, swing speed and animation cutoff.","Reset",false,()->{
-                    for(String hand:new String[]{"Main","Off"}) for(String setting:new String[]{"Size","X","Y","Z"})
-                        UnsClient.STATS.setOption("heldItem"+hand+setting,100);
-                    UnsClient.STATS.setOption("heldItemSwingSpeed",100);
-                    UnsClient.STATS.setOption("heldItemAnimationCutoff",100);
-                }));
+                boolean resetOnClick=HeldItemVisuals.resetOnClick();
+                rows.add(toggleRow("Reset on fresh click","Restart the swing on each new attack press. Holding keeps the normal rhythm.",
+                    resetOnClick,()->UnsClient.STATS.setFlag("heldItemResetOnClick",!resetOnClick)));
+                rows.add(actionRow("Reset held items","Restore main hand size, position and swing settings.","Reset",false,HeldItemVisuals::resetSettings));
             }
             case 53 -> {
                 String key = zoomBinding ? "Press a key or mouse button" : UnsClient.zoomKey.isUnbound()
@@ -2556,7 +2799,14 @@ public final class UnsScreen extends Screen {
     }
     private void resetConfig(int index) {
         if(HUD_DESIGN_MODULES.contains(index)) HudStyle.setChoice(index,0);
+        if(DungeonTools.isModule(index)) {
+            DungeonTools.reset(index);
+            resetDungeonDialog();
+            if(index==66 && UnsClient.peekRoomsKey!=null) setModuleKey(UnsClient.peekRoomsKey,InputConstants.UNKNOWN);
+            return;
+        }
         switch(index) {
+            case 55 -> HeldItemVisuals.resetSettings();
             case 65 -> setModuleKey(UnsClient.slotSwapKey,InputConstants.UNKNOWN);
             case 64 -> {
                 UnsClient.STATS.resetDianaOptions();
@@ -2768,6 +3018,7 @@ public final class UnsScreen extends Screen {
         if(textEditingKey.startsWith("partyRule.")) {
             PartyAssist.cancel();
         }
+        if(textEditingKey.startsWith("dungeons.")) {dungeonNotice="";confirmRemove="";}
         UnsClient.STATS.setTextOption(textEditingKey,textDraft.strip());
         if(textEditingKey.startsWith("partyRule.") && partyEditor>=0 && !PartyAssist.rule(partyEditor).valid())
             UnsClient.STATS.setFlag(PartyAssist.key(partyEditor)+"enabled",false);

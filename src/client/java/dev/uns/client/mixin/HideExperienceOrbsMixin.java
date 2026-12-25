@@ -17,6 +17,6 @@ abstract class HideExperienceOrbsMixin {
     @Inject(method="shouldRender",at=@At("HEAD"),cancellable=true)
     private void uns$hideExperienceOrbs(Entity entity,Frustum frustum,double x,double y,double z,float partialTick,
         CallbackInfoReturnable<Boolean> cir) {
-        if(entity instanceof ExperienceOrb && UnsClient.STATS.flag("hideXpBalls",false)) cir.setReturnValue(false);
+        if(dev.uns.client.dungeon.DungeonManager.hidden(entity) || entity instanceof ExperienceOrb && UnsClient.STATS.flag("hideXpBalls",false)) cir.setReturnValue(false);
     }
 }

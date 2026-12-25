@@ -1,0 +1,2 @@
+# Compressed dungeon room templates must retain their exact bytes on checkout.
+*.skeleton binary

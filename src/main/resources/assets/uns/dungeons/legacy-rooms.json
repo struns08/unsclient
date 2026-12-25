@@ -1,0 +1,1122 @@
+[
+  {
+    "id": 0,
+    "name": "Waterfall",
+    "color": 63,
+    "secrets": 8,
+    "crypts": 3,
+    "rating": 8
+  },
+  {
+    "id": 1,
+    "name": "Raccoon",
+    "color": 63,
+    "secrets": 4,
+    "crypts": 2,
+    "rating": 3.5
+  },
+  {
+    "id": 2,
+    "name": "Spider",
+    "color": 63,
+    "secrets": 9,
+    "crypts": 3,
+    "rating": 5
+  },
+  {
+    "id": 3,
+    "name": "Gold",
+    "color": 63,
+    "secrets": 1,
+    "crypts": 0,
+    "rating": 5.5
+  },
+  {
+    "id": 4,
+    "name": "Shadow Assassin",
+    "color": 74,
+    "secrets": 0,
+    "crypts": 2,
+    "rating": 4
+  },
+  {
+    "id": 5,
+    "name": "Fairy",
+    "color": 82,
+    "secrets": 0,
+    "crypts": 0,
+    "rating": 0
+  },
+  {
+    "id": 6,
+    "name": "Mossy",
+    "color": 63,
+    "secrets": 4,
+    "crypts": 2,
+    "rating": 3
+  },
+  {
+    "id": 7,
+    "name": "Banners",
+    "color": 63,
+    "secrets": 1,
+    "crypts": 1,
+    "rating": 2
+  },
+  {
+    "id": 8,
+    "name": "Catwalk",
+    "color": 63,
+    "secrets": 6,
+    "crypts": 5,
+    "rating": 4
+  },
+  {
+    "id": 9,
+    "name": "Duncan",
+    "color": 63,
+    "secrets": 1,
+    "crypts": 0,
+    "rating": 3
+  },
+  {
+    "id": 10,
+    "name": "Blaze",
+    "color": 66,
+    "secrets": 1,
+    "crypts": 0,
+    "rating": 5
+  },
+  {
+    "id": 11,
+    "name": "Red Green",
+    "color": 63,
+    "secrets": 3,
+    "crypts": 2,
+    "rating": 5
+  },
+  {
+    "id": 12,
+    "name": "Entrance",
+    "color": 30,
+    "secrets": 0,
+    "crypts": 0,
+    "rating": 0
+  },
+  {
+    "id": 13,
+    "name": "New Trap",
+    "color": 62,
+    "secrets": 3,
+    "crypts": 1,
+    "rating": 5
+  },
+  {
+    "id": 14,
+    "name": "Wizard",
+    "color": 63,
+    "secrets": 4,
+    "crypts": 8,
+    "rating": 5
+  },
+  {
+    "id": 15,
+    "name": "Blood",
+    "color": 18,
+    "secrets": 0,
+    "crypts": 0,
+    "rating": 0
+  },
+  {
+    "id": 16,
+    "name": "Dino Site",
+    "color": 63,
+    "secrets": 4,
+    "crypts": 4,
+    "rating": 4
+  },
+  {
+    "id": 17,
+    "name": "Spikes",
+    "color": 63,
+    "secrets": 3,
+    "crypts": 2,
+    "rating": 3
+  },
+  {
+    "id": 18,
+    "name": "Quiz",
+    "color": 66,
+    "secrets": 0,
+    "crypts": 0,
+    "rating": 9
+  },
+  {
+    "id": 19,
+    "name": "Hall",
+    "color": 63,
+    "secrets": 0,
+    "crypts": 0,
+    "rating": 1.5
+  },
+  {
+    "id": 20,
+    "name": "Bomb Defuse",
+    "color": 66,
+    "secrets": 0,
+    "crypts": 0,
+    "rating": 4
+  },
+  {
+    "id": 21,
+    "name": "Redstone Warrior",
+    "color": 63,
+    "secrets": 3,
+    "crypts": 4,
+    "rating": 5.5
+  },
+  {
+    "id": 22,
+    "name": "Pit",
+    "color": 63,
+    "secrets": 5,
+    "crypts": 4,
+    "rating": 7.5
+  },
+  {
+    "id": 23,
+    "name": "Flags",
+    "color": 63,
+    "secrets": 7,
+    "crypts": 8,
+    "rating": 5.5
+  },
+  {
+    "id": 24,
+    "name": "Tic Tac Toe",
+    "color": 66,
+    "secrets": 1,
+    "crypts": 0,
+    "rating": 4
+  },
+  {
+    "id": 25,
+    "name": "Cages",
+    "color": 63,
+    "secrets": 2,
+    "crypts": 0,
+    "rating": 5
+  },
+  {
+    "id": 26,
+    "name": "Big Red Flag",
+    "color": 63,
+    "secrets": 2,
+    "crypts": 1,
+    "rating": 4
+  },
+  {
+    "id": 27,
+    "name": "Balcony",
+    "color": 63,
+    "secrets": 4,
+    "crypts": 0,
+    "rating": 6
+  },
+  {
+    "id": 28,
+    "name": "Dueces",
+    "color": 63,
+    "secrets": 3,
+    "crypts": 6,
+    "rating": 2.5
+  },
+  {
+    "id": 29,
+    "name": "Stairs",
+    "color": 63,
+    "secrets": 4,
+    "crypts": 1,
+    "rating": 3.5
+  },
+  {
+    "id": 30,
+    "name": "Dome",
+    "color": 63,
+    "secrets": 2,
+    "crypts": 2,
+    "rating": 4
+  },
+  {
+    "id": 31,
+    "name": "Small Waterfall",
+    "color": 63,
+    "secrets": 2,
+    "crypts": 5,
+    "rating": 3.5
+  },
+  {
+    "id": 32,
+    "name": "Cage",
+    "color": 63,
+    "secrets": 1,
+    "crypts": 0,
+    "rating": 2.5
+  },
+  {
+    "id": 33,
+    "name": "Steps",
+    "color": 63,
+    "secrets": 1,
+    "crypts": 1,
+    "rating": 2.5
+  },
+  {
+    "id": 34,
+    "name": "Atlas",
+    "color": 63,
+    "secrets": 6,
+    "crypts": 5,
+    "rating": 7.5
+  },
+  {
+    "id": 35,
+    "name": "Dragon",
+    "color": 74,
+    "secrets": 0,
+    "crypts": 0,
+    "rating": 3
+  },
+  {
+    "id": 36,
+    "name": "Lava Ravine",
+    "color": 63,
+    "secrets": 6,
+    "crypts": 4,
+    "rating": 7.5
+  },
+  {
+    "id": 37,
+    "name": "Deathmite",
+    "color": 63,
+    "secrets": 6,
+    "crypts": 4,
+    "rating": 5.5
+  },
+  {
+    "id": 38,
+    "name": "Blue Skulls",
+    "color": 63,
+    "secrets": 1,
+    "crypts": 4,
+    "rating": 3.5
+  },
+  {
+    "id": 39,
+    "name": "Ice Path",
+    "color": 66,
+    "secrets": 0,
+    "crypts": 0,
+    "rating": 5
+  },
+  {
+    "id": 40,
+    "name": "Purple Flags",
+    "color": 63,
+    "secrets": 5,
+    "crypts": 7,
+    "rating": 6.5
+  },
+  {
+    "id": 41,
+    "name": "Long Hall",
+    "color": 63,
+    "secrets": 3,
+    "crypts": 3,
+    "rating": 4.5
+  },
+  {
+    "id": 42,
+    "name": "Red Blue",
+    "color": 63,
+    "secrets": 4,
+    "crypts": 1,
+    "rating": 3.5
+  },
+  {
+    "id": 43,
+    "name": "Overgrown Chains",
+    "color": 63,
+    "secrets": 2,
+    "crypts": 1,
+    "rating": 5
+  },
+  {
+    "id": 44,
+    "name": "Old Trap",
+    "color": 62,
+    "secrets": 4,
+    "crypts": 2,
+    "rating": 2
+  },
+  {
+    "id": 45,
+    "name": "Water",
+    "color": 63,
+    "secrets": 2,
+    "crypts": 0,
+    "rating": 3.5
+  },
+  {
+    "id": 46,
+    "name": "Rails",
+    "color": 63,
+    "secrets": 9,
+    "crypts": 1,
+    "rating": 6
+  },
+  {
+    "id": 47,
+    "name": "Ice Fill",
+    "color": 66,
+    "secrets": 0,
+    "crypts": 0,
+    "rating": 10
+  },
+  {
+    "id": 48,
+    "name": "Mushroom",
+    "color": 63,
+    "secrets": 1,
+    "crypts": 0,
+    "rating": 3
+  },
+  {
+    "id": 49,
+    "name": "Rare Overgrown",
+    "color": 63,
+    "secrets": 3,
+    "crypts": 0,
+    "rating": 6.5
+  },
+  {
+    "id": 50,
+    "name": "Bridges",
+    "color": 63,
+    "secrets": 6,
+    "crypts": 6,
+    "rating": 7
+  },
+  {
+    "id": 51,
+    "name": "Creeper Beams",
+    "color": 66,
+    "secrets": 0,
+    "crypts": 0,
+    "rating": 3
+  },
+  {
+    "id": 52,
+    "name": "Three Weirdos",
+    "color": 66,
+    "secrets": 0,
+    "crypts": 0,
+    "rating": 1
+  },
+  {
+    "id": 53,
+    "name": "Museum",
+    "color": 63,
+    "secrets": 5,
+    "crypts": 4,
+    "rating": 4
+  },
+  {
+    "id": 54,
+    "name": "Quad Lava",
+    "color": 63,
+    "secrets": 2,
+    "crypts": 0,
+    "rating": 3
+  },
+  {
+    "id": 55,
+    "name": "Small Stairs",
+    "color": 63,
+    "secrets": 2,
+    "crypts": 1,
+    "rating": 4.5
+  },
+  {
+    "id": 56,
+    "name": "Jumping Skulls",
+    "color": 63,
+    "secrets": 1,
+    "crypts": 0,
+    "rating": 3.5
+  },
+  {
+    "id": 57,
+    "name": "King Midas",
+    "color": 74,
+    "secrets": 0,
+    "crypts": 1,
+    "rating": 5
+  },
+  {
+    "id": 58,
+    "name": "Diagonal",
+    "color": 63,
+    "secrets": 4,
+    "crypts": 3,
+    "rating": 4
+  },
+  {
+    "id": 59,
+    "name": "Mural",
+    "color": 63,
+    "secrets": 1,
+    "crypts": 0,
+    "rating": 2.5
+  },
+  {
+    "id": 60,
+    "name": "Market",
+    "color": 63,
+    "secrets": 5,
+    "crypts": 4,
+    "rating": 4
+  },
+  {
+    "id": 61,
+    "name": "Hallway",
+    "color": 63,
+    "secrets": 3,
+    "crypts": 1,
+    "rating": 3.5
+  },
+  {
+    "id": 62,
+    "name": "Beams",
+    "color": 63,
+    "secrets": 2,
+    "crypts": 2,
+    "rating": 4.5
+  },
+  {
+    "id": 63,
+    "name": "Dip",
+    "color": 63,
+    "secrets": 2,
+    "crypts": 3,
+    "rating": 4.5
+  },
+  {
+    "id": 64,
+    "name": "Basement",
+    "color": 63,
+    "secrets": 1,
+    "crypts": 0,
+    "rating": 3
+  },
+  {
+    "id": 65,
+    "name": "Water Board",
+    "color": 66,
+    "secrets": 0,
+    "crypts": 0,
+    "rating": 7
+  },
+  {
+    "id": 66,
+    "name": "Quartz Knight",
+    "color": 63,
+    "secrets": 7,
+    "crypts": 9,
+    "rating": 5
+  },
+  {
+    "id": 67,
+    "name": "Pressure Plates",
+    "color": 63,
+    "secrets": 6,
+    "crypts": 6,
+    "rating": 6
+  },
+  {
+    "id": 68,
+    "name": "Default",
+    "color": 74,
+    "secrets": 0,
+    "crypts": 0,
+    "rating": 3
+  },
+  {
+    "id": 69,
+    "name": "Cell",
+    "color": 63,
+    "secrets": 1,
+    "crypts": 0,
+    "rating": 3
+  },
+  {
+    "id": 70,
+    "name": "Mirror",
+    "color": 63,
+    "secrets": 1,
+    "crypts": 0,
+    "rating": 4
+  },
+  {
+    "id": 71,
+    "name": "Lots Of Floors",
+    "color": 63,
+    "secrets": 3,
+    "crypts": 1,
+    "rating": 4
+  },
+  {
+    "id": 73,
+    "name": "Mines",
+    "color": 63,
+    "secrets": 10,
+    "crypts": 11,
+    "rating": 10
+  },
+  {
+    "id": 74,
+    "name": "Sloth",
+    "color": 63,
+    "secrets": 1,
+    "crypts": 1,
+    "rating": 1.5
+  },
+  {
+    "id": 75,
+    "name": "Withermancer",
+    "color": 63,
+    "secrets": 4,
+    "crypts": 6,
+    "rating": 5.5
+  },
+  {
+    "id": 76,
+    "name": "Cathedral",
+    "color": 63,
+    "secrets": 8,
+    "crypts": 5,
+    "rating": 6
+  },
+  {
+    "id": 77,
+    "name": "Gravel",
+    "color": 63,
+    "secrets": 6,
+    "crypts": 2,
+    "rating": 4
+  },
+  {
+    "id": 78,
+    "name": "Crypt",
+    "color": 63,
+    "secrets": 5,
+    "crypts": 2,
+    "rating": 8
+  },
+  {
+    "id": 79,
+    "name": "Slabs",
+    "color": 63,
+    "secrets": 2,
+    "crypts": 2,
+    "rating": 4
+  },
+  {
+    "id": 81,
+    "name": "Double Diamond",
+    "color": 63,
+    "secrets": 3,
+    "crypts": 0,
+    "rating": 4.5
+  },
+  {
+    "id": 82,
+    "name": "Archway",
+    "color": 63,
+    "secrets": 3,
+    "crypts": 4,
+    "rating": 3.5
+  },
+  {
+    "id": 83,
+    "name": "Boulder",
+    "color": 66,
+    "secrets": 0,
+    "crypts": 0,
+    "rating": 1
+  },
+  {
+    "id": 84,
+    "name": "Chains",
+    "color": 63,
+    "secrets": 2,
+    "crypts": 0,
+    "rating": 3
+  },
+  {
+    "id": 85,
+    "name": "Skull",
+    "color": 63,
+    "secrets": 2,
+    "crypts": 0,
+    "rating": 5
+  },
+  {
+    "id": 86,
+    "name": "Scaffolding",
+    "color": 63,
+    "secrets": 2,
+    "crypts": 0,
+    "rating": 2
+  },
+  {
+    "id": 87,
+    "name": "Cobble Wall Pillar",
+    "color": 63,
+    "secrets": 2,
+    "crypts": 1,
+    "rating": 3.5
+  },
+  {
+    "id": 88,
+    "name": "Buttons",
+    "color": 63,
+    "secrets": 5,
+    "crypts": 21,
+    "rating": 5.5
+  },
+  {
+    "id": 89,
+    "name": "Overgrown",
+    "color": 63,
+    "secrets": 3,
+    "crypts": 0,
+    "rating": 3
+  },
+  {
+    "id": 90,
+    "name": "Knight",
+    "color": 63,
+    "secrets": 3,
+    "crypts": 0,
+    "rating": 3.5
+  },
+  {
+    "id": 91,
+    "name": "Grand Library",
+    "color": 63,
+    "secrets": 4,
+    "crypts": 2,
+    "rating": 5
+  },
+  {
+    "id": 92,
+    "name": "Well",
+    "color": 63,
+    "secrets": 7,
+    "crypts": 5,
+    "rating": 5
+  },
+  {
+    "id": 93,
+    "name": "Andesite",
+    "color": 63,
+    "secrets": 2,
+    "crypts": 0,
+    "rating": 2.5
+  },
+  {
+    "id": 94,
+    "name": "Locked Away",
+    "color": 63,
+    "secrets": 1,
+    "crypts": 1,
+    "rating": 2
+  },
+  {
+    "id": 95,
+    "name": "Sarcophagus",
+    "color": 63,
+    "secrets": 3,
+    "crypts": 1,
+    "rating": 3
+  },
+  {
+    "id": 96,
+    "name": "Tomioka",
+    "color": 63,
+    "secrets": 0,
+    "crypts": 0,
+    "rating": 1
+  },
+  {
+    "id": 97,
+    "name": "Arrow Trap",
+    "color": 63,
+    "secrets": 1,
+    "crypts": 1,
+    "rating": 2.5
+  },
+  {
+    "id": 98,
+    "name": "Melon",
+    "color": 63,
+    "secrets": 7,
+    "crypts": 4,
+    "rating": 5.5
+  },
+  {
+    "id": 99,
+    "name": "End",
+    "color": 63,
+    "secrets": 2,
+    "crypts": 1,
+    "rating": 3.5
+  },
+  {
+    "id": 100,
+    "name": "Perch",
+    "color": 63,
+    "secrets": 2,
+    "crypts": 1,
+    "rating": 2.5
+  },
+  {
+    "id": 101,
+    "name": "Multicolored",
+    "color": 63,
+    "secrets": 1,
+    "crypts": 0,
+    "rating": 3
+  },
+  {
+    "id": 102,
+    "name": "Painting",
+    "color": 63,
+    "secrets": 2,
+    "crypts": 0,
+    "rating": 3.5
+  },
+  {
+    "id": 103,
+    "name": "Layers",
+    "color": 63,
+    "secrets": 8,
+    "crypts": 3,
+    "rating": 9
+  },
+  {
+    "id": 104,
+    "name": "Supertall",
+    "color": 63,
+    "secrets": 6,
+    "crypts": 6,
+    "rating": 5.5
+  },
+  {
+    "id": 105,
+    "name": "Admin",
+    "color": 63,
+    "secrets": 0,
+    "crypts": 34,
+    "rating": 0.5
+  },
+  {
+    "id": 106,
+    "name": "Silvers Sword",
+    "color": 63,
+    "secrets": 1,
+    "crypts": 0,
+    "rating": 3.5
+  },
+  {
+    "id": 107,
+    "name": "Logs",
+    "color": 63,
+    "secrets": 4,
+    "crypts": 0,
+    "rating": 3
+  },
+  {
+    "id": 108,
+    "name": "Pedestal",
+    "color": 63,
+    "secrets": 5,
+    "crypts": 1,
+    "rating": 6.5
+  },
+  {
+    "id": 109,
+    "name": "Prison Cell",
+    "color": 63,
+    "secrets": 1,
+    "crypts": 1,
+    "rating": 3
+  },
+  {
+    "id": 110,
+    "name": "Grass Ruin",
+    "color": 63,
+    "secrets": 3,
+    "crypts": 4,
+    "rating": 5.5
+  },
+  {
+    "id": 111,
+    "name": "Granite",
+    "color": 63,
+    "secrets": 2,
+    "crypts": 0,
+    "rating": 3.5
+  },
+  {
+    "id": 112,
+    "name": "Mage",
+    "color": 63,
+    "secrets": 4,
+    "crypts": 0,
+    "rating": 6
+  },
+  {
+    "id": 113,
+    "name": "Leaves",
+    "color": 63,
+    "secrets": 1,
+    "crypts": 1,
+    "rating": 3.5
+  },
+  {
+    "id": 114,
+    "name": "Redstone Key",
+    "color": 63,
+    "secrets": 3,
+    "crypts": 4,
+    "rating": 4
+  },
+  {
+    "id": 115,
+    "name": "Drop",
+    "color": 63,
+    "secrets": 2,
+    "crypts": 6,
+    "rating": 3
+  },
+  {
+    "id": 116,
+    "name": "Pillars",
+    "color": 63,
+    "secrets": 1,
+    "crypts": 0,
+    "rating": 4.5
+  },
+  {
+    "id": 117,
+    "name": "Vinny 8 Ball",
+    "color": 63,
+    "secrets": 1,
+    "crypts": 4,
+    "rating": 2
+  },
+  {
+    "id": 118,
+    "name": "Golden Oasis",
+    "color": 63,
+    "secrets": 1,
+    "crypts": 1,
+    "rating": 4.5
+  },
+  {
+    "id": 119,
+    "name": "Black Flag",
+    "color": 63,
+    "secrets": 3,
+    "crypts": 1,
+    "rating": 5
+  },
+  {
+    "id": 120,
+    "name": "Sand Dragon",
+    "color": 63,
+    "secrets": 1,
+    "crypts": 1,
+    "rating": 4.5
+  },
+  {
+    "id": 121,
+    "name": "Chambers",
+    "color": 63,
+    "secrets": 5,
+    "crypts": 6,
+    "rating": 6.5
+  },
+  {
+    "id": 122,
+    "name": "Doors",
+    "color": 63,
+    "secrets": 5,
+    "crypts": 7,
+    "rating": 4.5
+  },
+  {
+    "id": 123,
+    "name": "Stone Window",
+    "color": 63,
+    "secrets": 2,
+    "crypts": 1,
+    "rating": 5.5
+  },
+  {
+    "id": 124,
+    "name": "Tombstone",
+    "color": 63,
+    "secrets": 2,
+    "crypts": 0,
+    "rating": 5
+  },
+  {
+    "id": 125,
+    "name": "Lava Pit",
+    "color": 63,
+    "secrets": 3,
+    "crypts": 0,
+    "rating": 5
+  },
+  {
+    "id": 126,
+    "name": "Trinity",
+    "color": 63,
+    "secrets": 4,
+    "crypts": 3,
+    "rating": 6
+  },
+  {
+    "id": 128,
+    "name": "Three Floors",
+    "color": 63,
+    "secrets": 1,
+    "crypts": 0,
+    "rating": 6
+  },
+  {
+    "id": 129,
+    "name": "Mini Rail Track",
+    "color": 63,
+    "secrets": 3,
+    "crypts": 3,
+    "rating": 6
+  },
+  {
+    "id": 130,
+    "name": "Staircase",
+    "color": 63,
+    "secrets": 3,
+    "crypts": 0,
+    "rating": 4
+  },
+  {
+    "id": 131,
+    "name": "Pipes",
+    "color": 63,
+    "secrets": 7,
+    "crypts": 0,
+    "rating": 9
+  },
+  {
+    "id": 133,
+    "name": "Pirate",
+    "color": 63,
+    "secrets": 6,
+    "crypts": 0,
+    "rating": 6.5
+  },
+  {
+    "id": 134,
+    "name": "Altar",
+    "color": 63,
+    "secrets": 6,
+    "crypts": 0,
+    "rating": 9
+  },
+  {
+    "id": 135,
+    "name": "Slime",
+    "color": 63,
+    "secrets": 5,
+    "crypts": 0,
+    "rating": 8
+  },
+  {
+    "id": 80,
+    "name": "Temple",
+    "color": 63,
+    "secrets": 3,
+    "crypts": 0,
+    "rating": 3
+  },
+  {
+    "id": 138,
+    "name": "Ritual",
+    "color": 63,
+    "secrets": 3,
+    "crypts": 0,
+    "rating": 4
+  },
+  {
+    "id": 72,
+    "name": "Teleport Maze",
+    "color": 66,
+    "secrets": 0,
+    "crypts": 0,
+    "rating": 4
+  },
+  {
+    "id": 140,
+    "name": "Criss Cross",
+    "color": 63,
+    "secrets": 1,
+    "crypts": 0,
+    "rating": 2.5
+  },
+  {
+    "id": 142,
+    "name": "Carpets",
+    "color": 63,
+    "secrets": 1,
+    "crypts": 0,
+    "rating": 2.5
+  },
+  {
+    "id": 143,
+    "name": "Redstone Crypt",
+    "color": 63,
+    "secrets": 3,
+    "crypts": 0,
+    "rating": 3
+  },
+  {
+    "id": 144,
+    "name": "Rare Carpets",
+    "color": 63,
+    "secrets": 1,
+    "crypts": 0,
+    "rating": 0
+  },
+  {
+    "id": 145,
+    "name": "Zodd",
+    "color": 63,
+    "secrets": 1,
+    "crypts": 1,
+    "rating": 1
+  }
+]

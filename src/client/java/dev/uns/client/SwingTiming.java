@@ -11,6 +11,11 @@ record SwingTiming(long started, long duration, long cycle, boolean queued) {
         return now - started >= (queued ? 2 * cycle : cycle);
     }
 
+    // A new press replaces both the current stroke and any pending follow-up.
+    SwingTiming restart(long now) {
+        return new SwingTiming(now, duration, cycle, false);
+    }
+
     // Keep at most one follow-up. Mining can request a swing every tick.
     SwingTiming repeat(long now) {
         if (cycle == duration) return this;

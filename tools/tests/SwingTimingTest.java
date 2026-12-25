@@ -23,6 +23,13 @@ final class SwingTimingTest {
         check(repeated.progress(150 * MS) == 0 && repeated.progress(225 * MS) == .25f,
             "a buffered hit restarts at the cutoff");
         check(repeated.finished(300 * MS), "rapid hits buffer only one follow-up");
+        var fresh = repeated.restart(90 * MS);
+        check(fresh.progress(90 * MS) == 0f && !fresh.queued(), "new press clears the buffered hit");
+        check(fresh.progress(165 * MS) == .25f && fresh.finished(240 * MS), "restart preserves speed and cutoff");
+        var nextClick = fresh.restart(110 * MS);
+        check(nextClick.progress(110 * MS) == 0f && !nextClick.finished(240 * MS), "every press restarts the timer");
+        check(full.restart(10 * MS).progress(160 * MS) == .5f, "restart also works at full cutoff");
+
         var continued = repeated.repeat(235 * MS);
         check(continued.progress(375 * MS) == .25f, "consecutive swings stay on time");
         check(continued.finished(450 * MS), "stop when input ends");

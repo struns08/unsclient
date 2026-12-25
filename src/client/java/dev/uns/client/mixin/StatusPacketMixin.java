@@ -1,6 +1,7 @@
 package dev.uns.client.mixin;
 
 import dev.uns.client.VisualFeatures;
+import dev.uns.client.dungeon.DungeonManager;
 import dev.uns.client.Diana;
 import dev.uns.client.MiningFeatures;
 import dev.uns.client.MetalDetectorSolver;
@@ -25,9 +26,15 @@ abstract class StatusPacketMixin {
         FarmerSafety.interrupt("Server correction");
     }
 
-    @Inject(method="handleParticleEvent",at=@At("HEAD"))
+    @Inject(method="handleInitializeBorder",at=@At("TAIL"))
+    private void uns$border(net.minecraft.network.protocol.game.ClientboundInitializeBorderPacket packet,CallbackInfo ci) {
+        DungeonManager.border(packet.getWarningTime());
+    }
+    @Inject(method="handleParticleEvent",at=@At("HEAD"),cancellable=true)
     private void uns$chestParticle(ClientboundLevelParticlesPacket packet,CallbackInfo ci) {
         if(Minecraft.getInstance().isSameThread()) {
+            DungeonManager.particle(packet);
+            if(DungeonManager.hideParticles()) {ci.cancel();return;}
             TreasureChestSolver.particle(packet);
             Diana.particle(packet);
         }
@@ -36,7 +43,7 @@ abstract class StatusPacketMixin {
     @Inject(method="handleSoundEvent",at=@At("HEAD"),cancellable=true)
     private void uns$chestSound(ClientboundSoundPacket packet,CallbackInfo ci) {
         if(Minecraft.getInstance().isSameThread()) {
-            if(Diana.mute(packet)) {ci.cancel();return;}
+            if(DungeonManager.sound(packet) || Diana.mute(packet)) {ci.cancel();return;}
             TreasureChestSolver.sound(packet);
             dev.uns.client.QuickFish.onSound(packet);
         }

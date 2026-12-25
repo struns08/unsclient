@@ -1,0 +1,181 @@
+// Adapted from Skyblocker (LGPL-3.0-or-later), see THIRD_PARTY_NOTICES.md.
+package dev.uns.client.dungeon;
+import dev.uns.client.DungeonTools;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import com.mojang.logging.LogUtils;
+import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
+import org.jetbrains.annotations.VisibleForTesting;
+
+import org.slf4j.Logger;
+
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.phys.AABB;
+
+public class Trivia extends DungeonPuzzle {
+	@SuppressWarnings("unused")
+	private static final Trivia INSTANCE = new Trivia();
+
+	//FIXME I think its worth replacing this with something less fragile and is capable of handing multiple lines
+	//perhaps manual incremental reading based off the start of a question
+	@VisibleForTesting
+	public static final Pattern PATTERN = Pattern.compile("^ +(?:([A-Za-z,' ]*\\?)| ([ⓐⓑⓒ]) ([a-zA-Z0-9 ]+))|(\\[STATUE] Oruo the Omniscient: (\\w+ answered Question #\\d correctly!|I bestow upon you all the power of a hundred years!|Yikes))$");
+	private static final Logger LOGGER = LogUtils.getLogger();
+	private static final BlockPos CHOICE_A = new BlockPos(20, 70, 6);
+	private static final BlockPos CHOICE_B = new BlockPos(15, 70, 9);
+	private static final BlockPos CHOICE_C = new BlockPos(10, 70, 6);
+	private static final float[] ANSWER_COLOR = new float[]{0, 1f, 0};
+	private static final Direction[] DIRECTIONS = new Direction[]{Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST};
+	private static final ArrayList<AABB> BOXES_TO_HIGHLIGHT = new ArrayList<>();
+
+	private static final Map<String, List<String>> answers = new Object2ObjectOpenHashMap<>();
+	private List<String> solutions = Collections.emptyList();
+	private static String currentSolution = "";
+
+	public Trivia() {
+		super("trivia", "trivia-room");
+		ClientReceiveMessageEvents.ALLOW_GAME.register(this::onMessage);
+	}
+
+	@SuppressWarnings("BooleanMethodIsAlwaysInverted")
+	public boolean shouldRun() {
+		return DungeonManager.active() && DungeonTools.on("puzzleSolvers.solveTrivia");
+	}
+
+	public boolean onMessage(Component message, boolean overlay) {
+		if (!shouldRun() || overlay) return true;
+
+		Matcher matcher = PATTERN.matcher(ChatFormatting.stripFormatting(message.getString()));
+		if (!matcher.matches()) return true;
+
+		// Reset state when a question is answered and when the puzzle is failed or completed.
+		if (matcher.group(4) != null) {
+			reset();
+			return true;
+		}
+
+		String answerChoice = matcher.group(3);
+		if (answerChoice == null) {
+			// Message is a question
+			updateSolutions(matcher.group(0));
+			reset();
+		} else {
+			if (solutions.isEmpty()) return true;
+			if (!solutions.contains(answerChoice)) {
+				// Incorrect answer choice
+				LocalPlayer player = Minecraft.getInstance().player;
+				if (player == null) return true;
+				player.sendSystemMessage(Component.nullToEmpty("    " + ChatFormatting.GOLD + " " + matcher.group(2) + " " + ChatFormatting.RED + answerChoice));
+				return false;
+			}
+			currentSolution = matcher.group(2);
+		}
+
+		return true;
+	}
+
+	private void updateSolutions(String question) {
+		try {
+			String trimmedQuestion = question.trim();
+			if (trimmedQuestion.equals("What SkyBlock year is it?")) {
+				int year = (int)((System.currentTimeMillis()-1560275700000L)/446400000L+1);
+				solutions = Collections.singletonList("Year " + year);
+			} else {
+				solutions = answers.getOrDefault(trimmedQuestion, Collections.emptyList());
+			}
+		} catch (Exception e) { //Hopefully the solver doesn't go south
+			LOGGER.error("[Skyblocker] Failed to update the Trivia puzzle answers!", e);
+		}
+	}
+
+	@Override
+	public void tick(Minecraft client) {
+		if (!shouldRun() || currentSolution.isEmpty() || !BOXES_TO_HIGHLIGHT.isEmpty() || client.level == null) return;
+		BlockPos correctBlockPos = updateCorrectBlockPos();
+		if (correctBlockPos == null) return;
+
+		Room room = DungeonManager.getCurrentRoom();
+		for (Direction direction : DIRECTIONS) {
+			//noinspection DataFlowIssue - the room must not be null and must be matched (would not tick otherwise)
+			AABB buttonBox = PrimitiveCollector.getBlockBoundingBox(client.level, room.relativeToActual(correctBlockPos).relative(direction));
+			if (buttonBox != null) BOXES_TO_HIGHLIGHT.add(buttonBox);
+		}
+	}
+
+	private static BlockPos updateCorrectBlockPos() {
+		return switch (currentSolution) {
+			case "ⓐ" -> CHOICE_A;
+			case "ⓑ" -> CHOICE_B;
+			case "ⓒ" -> CHOICE_C;
+			default -> null;
+		};
+	}
+
+	@Override
+	public void extractRendering(PrimitiveCollector collector) {
+		if (!shouldRun() || BOXES_TO_HIGHLIGHT.isEmpty()) return;
+		for (AABB box : BOXES_TO_HIGHLIGHT) {
+			collector.submitFilledBox(box, ANSWER_COLOR, 0.5f, false);
+			collector.submitOutlinedBox(box, ANSWER_COLOR, 5f, false);
+		}
+	}
+
+	@Override
+	public void reset() {
+		currentSolution = "";
+		BOXES_TO_HIGHLIGHT.clear();
+	}
+
+	public static void init() {
+		answers.put("What is the status of The Watcher?", List.of("Stalker"));
+		answers.put("What is the status of Bonzo?", List.of("New Necromancer"));
+		answers.put("What is the status of Scarf?", List.of("Apprentice Necromancer"));
+		answers.put("What is the status of The Professor?", List.of("Professor"));
+		answers.put("What is the status of Thorn?", List.of("Shaman Necromancer"));
+		answers.put("What is the status of Livid?", List.of("Master Necromancer"));
+		answers.put("What is the status of Sadan?", List.of("Necromancer Lord"));
+		answers.put("What is the status of Maxor?", List.of("The Wither Lords"));
+		answers.put("What is the status of Goldor?", List.of("The Wither Lords"));
+		answers.put("What is the status of Storm?", List.of("The Wither Lords"));
+		answers.put("What is the status of Necron?", List.of("The Wither Lords"));
+		answers.put("What is the status of Maxor, Storm, Goldor, and Necron?", List.of("The Wither Lords"));
+		answers.put("Which brother is on the Spider's Den?", List.of("Rick"));
+		answers.put("What is the name of Rick's brother?", List.of("Pat"));
+		//Full Question: "What is the name of the vendor in the Hub who sells stained glass?"
+		//The solver cannot handle multiple lines right now and just sees "glass?" as the question
+		answers.put("glass?", List.of("Wool Weaver"));
+		answers.put("What is the name of the person that upgrades pets?", List.of("Kat"));
+		answers.put("What is the name of the lady of the Nether?", List.of("Elle"));
+		answers.put("Which villager in the Village gives you a Rogue Sword?", List.of("Jamie"));
+		answers.put("How many unique minions are there?", List.of("69 Minions"));
+		answers.put("Which of these enemies does not spawn in the Spider's Den?", List.of("Zombie Spider", "Cave Spider", "Wither Skeleton", "Dashing Spooder", "Broodfather", "Night Spider"));
+		answers.put("Which of these monsters only spawns at night?", List.of("Zombie Villager", "Ghast"));
+		answers.put("Which of these is not a dragon in The End?", List.of("Zoomer Dragon", "Weak Dragon", "Stonk Dragon", "Holy Dragon", "Boomer Dragon", "Booger Dragon", "Older Dragon", "Elder Dragon", "Stable Dragon", "Professor Dragon"));
+		{
+			answers.put("How many total Fairy Souls are there?", List.of("295 Fairy Souls"));
+			answers.put("How many Fairy Souls are there in Spider's Den?", List.of("19 Fairy Souls"));
+			answers.put("How many Fairy Souls are there in The End?", List.of("12 Fairy Souls"));
+			answers.put("How many Fairy Souls are there in The Farming Islands?", List.of("20 Fairy Souls"));
+			answers.put("How many Fairy Souls are there in Crimson Isle?", List.of("29 Fairy Souls"));
+			answers.put("How many Fairy Souls are there in The Park?", List.of("12 Fairy Souls"));
+			answers.put("How many Fairy Souls are there in Jerry's Workshop?", List.of("5 Fairy Souls"));
+			answers.put("How many Fairy Souls are there in Hub?", List.of("81 Fairy Souls"));
+			answers.put("How many Fairy Souls are there in The Hub?", List.of("81 Fairy Souls"));
+			answers.put("How many Fairy Souls are there in Deep Caverns?", List.of("22 Fairy Souls"));
+			answers.put("How many Fairy Souls are there in Golemforge?", List.of("15 Fairy Souls"));
+			answers.put("How many Fairy Souls are there in Dungeon Hub?", List.of("7 Fairy Souls"));
+		}
+	}
+}

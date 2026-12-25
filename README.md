@@ -5,10 +5,38 @@ A client-side Minecraft Java 26.3 Fabric mod with a SkyBlock dashboard.
 ## Install
 
 1. Install Fabric Loader 0.20.1 or newer for Minecraft 26.3.
-2. Put Fabric API for 26.3 and the latest `uns-*.jar` in your Minecraft `mods` folder. Remove any older Uns jar first.
+2. Put Fabric API for 26.3, Fabric Language Kotlin 1.14.4+kotlin.2.5.0 or newer and the latest `uns-*.jar` in your Minecraft `mods` folder. Remove any older Uns jar first.
 3. Join a world or server and run `/uns`. The GUI key is unbound by default and can be set in Settings.
 
 The built jar is in `build/libs/`. The `-sources.jar` file is for development.
+
+## Dungeons
+
+Open `/uns` → Modules → Dungeons and enable the groups you want. Uns includes
+the room data and solvers. SkyHanni and Skyblocker are optional. If either is
+installed, disable equivalent overlays in one mod to avoid duplicate markers.
+
+- **Run Overview** estimates score from the sidebar and tab list, including Blood and boss completion. It also shows the next objective, splits, milestones and deaths. Keep dungeon stats and puzzles visible in the Hypixel tab widgets.
+- **Dungeon Map** scans loaded chunks on entry using 140 room definitions. Additional rooms appear as their chunks arrive. Unvisited rooms stay dim until a party member enters or the server marks the room explored. Hold **Peek rooms** to show names and counts. Use **Rescan** or **View map** in the settings to refresh or inspect the layout.
+- **Dungeon Secrets** includes 138 detailed room templates for rotation, puzzle and waypoint matching. Use arrow keys to switch rooms and heights in the preview. Secret Tracker uses its own particle trail.
+- **Room Puzzles** covers Blaze, Boulder, Creeper Beams, Ice Fill, Silverfish, Teleport Maze, Three Weirdos, Tic Tac Toe, Trivia and Water Board. **Floor 7** adds five terminal types, four devices, Spring Boots and Goldor progress.
+- **Dungeon Mobs** and **Dungeon Bosses** include starred enemies, class colors, entity filters, Blood Camp, the Professor, Livid and Terracotta.
+- **Dungeon Party** covers Party Finder, Spirit Leap, class levels and alerts. The leader can choose **Reparty** and confirm to disband and reinvite the current party. Automatic announcements and secret sharing are off by default. Optional sharing sends room data through party chat to other Uns clients. Player secret counts cover observed and shared finds only.
+- **Dungeon Loot** covers chest value, Kismet costs, Croesus history, salvage and merchant hints. A question mark means price data is incomplete. Visit each Croesus page to include it in the counts. Check the optional recolored items pack in Minecraft's Resource Packs menu.
+- **Dungeon Extras** includes Dungeon Hub race routes, instance cooldown, Architect reminders and chat filters.
+
+### Dungeon modules
+
+Click a card to enable it and use its gear to open settings. All map features are available in **Modules → Dungeons**.
+
+- **Dungeon Info** shows secrets found, remaining and total, crypts, S+ minimum, death penalty, score and Mimic. A plus after a count indicates a partial scan. Place the panel under the map, position it separately in the HUD editor or split it off in the boss fight.
+- **Wither Doors** highlights upcoming doors and lists their coordinates along the route to Blood.
+- **Star Mob Radar** adds dots or heads to the minimap. Switching it on enables Dungeon Map. **Star Mob Boxes** draws boxes in the world with its own color.
+- **Mimic Finder** checks for extra trapped chests on F6, F7, M6 and M7. Enable Dungeon Map to see the room highlighted.
+- **Party Stats** tracks clears, solo clears, secrets and deaths. Select **Visits** beside a player or **Room visits** for the whole party. Clear estimates depend on player positions when checkmarks appear. A question mark means no secret finds were observed or shared.
+- **Dungeon History** saves layouts in `config/uns-dungeons.jsonl` when enabled. Select a floor to browse layouts, view statistics or open the secret graph. The viewer has navigation buttons and also supports Tab and the arrow keys. Averages use complete scans. Lower layout ratings mean easier rooms. **Paste & view** previews an IllegalMap layout from the clipboard.
+- **Room Editor** saves personal definitions for unknown rooms. Stand in the room, enter a name, select its type, secret count and clear type, then choose **Save room**. Use **Add signature** for another layout of a named room. Removing an entry restores bundled data. Optional GitHub data refresh and update alerts are off by default.
+- In **Dungeon Secrets → Personal markers**, use the targeted block or enter relative X Y Z coordinates. Save or remove a named pin, mark a secret found or missing, or reset the room markers.
 
 ## What is included
 
@@ -55,7 +83,7 @@ The built jar is in `build/libs/`. The `-sources.jar` file is for development.
 - Utility → Slot Swapping lets you bind a key or mouse button. Hover your first slot and press the binding, then repeat on a second slot. Shift-click either end to exchange items. Hover either end to see the link or press the binding again to remove it. Pairs persist across sessions and cover player inventory, armor and hotbar slots. Armor restrictions still apply.
 - Utility → Diana works in the Hub with an Ancestral, Archaic or Deific Spade in the hotbar. Enable Guess Next Burrow for spade and arrow predictions, Nearby Detection for particle markers and Nearest Warp for optional suggestions. Only the Warp Key triggers a warp. Exclude unavailable destinations in Warp.
 - Diana → Sharing is off by default. When enabled, Instant Share posts rare mob coordinates to party chat. Disable Instant Share to send them manually with the Share Key (Y by default). The send and receive lists are independent.
-- Diana → Profit and Creatures have session and profile totals. Set their options individually or use the shared defaults under Trackers. Keep sack notifications enabled for drops sent to sacks. Move the trackers and warp hint in the HUD editor.
+- Diana → Profit and Creatures have session and profile totals. Set their options individually or use the shared defaults under Trackers. Keep sack notifications enabled for drops sent to sacks. Move both trackers in the HUD editor. Warp prompts appear as centered text.
 - Utility → Custom Profit Tracker uses the items you select. It combines inventory changes with signed sack notifications, allowing 1.5 seconds to match transfers and automatic compaction. Keep sack notifications enabled for sack gains. Compare Bazaar prices uses the better of NPC and Bazaar instant sell prices. Turn it off for NPC prices alone. Changing islands keeps the session, while disconnecting or changing the tracked list resets it.
 - Visuals → Picture in Picture lets F11 switch between your game and a small click-through preview on Windows or X11. Press F11 again to return. The preview limits rendering to 30 FPS and three chunks. Disable the standalone RSM mod to avoid duplicate controls and markers.
 - HUD layout previews the Commission HUD, Powder HUD, Crystal Hollows Minimap, Ability Cooldown HUD and notification card. Drag a panel to move it or its amber corner to resize it. Snap aligns panels with the screen and one another. Disabled panels are visible in the editor.

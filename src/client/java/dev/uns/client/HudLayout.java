@@ -1,14 +1,14 @@
 package dev.uns.client;
 
 /** Shared screen-space positioning for the live HUD and its editor. */
-final class HudLayout {
-    record Bounds(int x,int y,int width,int height) {
+public final class HudLayout {
+    public record Bounds(int x,int y,int width,int height) {
         boolean contains(double px,double py) {
             return px>=x && py>=y && px<x+width && py<y+height;
         }
     }
     private static final int MARGIN=8;
-    static Bounds bounds(int index,int screenW,int screenH,int baseW,int baseH) {
+    public static Bounds bounds(int index,int screenW,int screenH,int baseW,int baseH) {
         float initial=Math.min(1f,Math.min(screenW*.43f/baseW,screenH*.40f/baseH));
         // Keep the inventory overlay at the same scale regardless of how many rows are populated.
         if(index==9) initial=Math.min(1f,Math.min(Math.max(80,screenW/2-112)/(float)baseW,
@@ -37,7 +37,10 @@ final class HudLayout {
                 y=screenH-5-(h+1)*(row+1);
                 return new Bounds(Math.min(x,screenW-MARGIN-w),y,w,h);
             }
-            if(index==21) return new Bounds((screenW-w)/2,Math.max(MARGIN,screenH/2-h-32),w,h);
+            if(index==24) return new Bounds(screenW-w-MARGIN,MARGIN,w,h);
+            if(index==25) return new Bounds(MARGIN,MARGIN,w,h);
+            if(index==27) return new Bounds(MARGIN,Math.min(MARGIN+travelY,Math.min(144,Math.round(screenH*.40f))+MARGIN+5),w,h);
+            if(index==26) return new Bounds(MARGIN,Math.min(MARGIN+travelY,Math.round(screenH*.42f)+MARGIN),w,h);
             if(index==22 || index==23) return new Bounds(index==22?MARGIN:screenW-w-MARGIN,MARGIN,w,h);
             if(index==5) return new Bounds((screenW-w)/2,Math.max(MARGIN,screenH-56-h),w,h);
             if(index==6) return new Bounds(Math.max(MARGIN,screenW-w-MARGIN),Math.max(MARGIN,screenH-h-MARGIN),w,h);
