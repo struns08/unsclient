@@ -14,6 +14,6 @@ abstract class SwingSpeedMixin {
     @Inject(method="swing",at=@At("RETURN"))
     private void uns$startVisualSwing(InteractionHand hand, SwingAnimation animation, boolean broadcast,
                                       CallbackInfoReturnable<Boolean> result) {
-        if (result.getReturnValue()) HeldItemVisuals.startSwing((LivingEntity)(Object)this, hand, animation);
+        HeldItemVisuals.startSwing((LivingEntity)(Object)this, hand, animation, result.getReturnValueZ());
     }
 }

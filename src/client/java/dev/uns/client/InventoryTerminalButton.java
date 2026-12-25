@@ -24,7 +24,7 @@ final class InventoryTerminalButton {
             Ui.theme(UnsClient.STATS.option("uiTheme",Ui.DEFAULT_THEME,Ui.THEMES.length));
             int x=getX(),y=getY(),accent=Ui.ACCENT;
             boolean hover=isHoveredOrFocused();
-            HudStyle.graphicsFrame(g,x,y,width,height,HudStyle.designFor(-1),1);
+            HudStyle.graphicsFrame(g,x,y,width,height,HudStyle.designFor(37),1);
             if(hover) {
                 g.fill(x+1,y+1,x+width-1,y+height-1,Ui.alpha(accent,.19f));
                 g.fill(x,y,x+width,y+1,accent);g.fill(x,y+height-1,x+width,y+height,accent);

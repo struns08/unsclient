@@ -14,6 +14,21 @@ The visual terminal hints in `DungeonTerminals.java` adapt rules from Skyblocker
 `skyblock/dungeon/terminal` package under the same license. The Dungeons module
 uses the installed Skyblocker mod for its original world solvers and secret waypoints.
 
+Fancy Bars adapts the status parsing, speed limits and rendering logic of
+Skyblocker's `StatusBarTracker`, `FancyStatusBars` and `StatusBarType`. The
+bar sprites including the vitality, speed and defense icons are distributed
+under the same LGPL-3.0 license.
+
+# SkyHanni
+
+The standalone Diana module adapts behavior from the local SkyHanni snapshot
+in `SkyHanni-beta`, particularly `features/event/diana`, `config/features/event/diana`,
+`PolynomialFitter.kt` and `LocationUtils.kt`. Its creature names, drop identifiers
+and Hub warp positions are from the SkyHanni Studios repository
+([Diana](https://github.com/SkyHanniStudios/SkyHanni-REPO/blob/main/constants/events/Diana.json),
+[DianaDrops](https://github.com/SkyHanniStudios/SkyHanni-REPO/blob/main/constants/DianaDrops.json)
+and [Warps](https://github.com/SkyHanniStudios/SkyHanni-REPO/blob/main/constants/Warps.json)).
+
 # Lexend
 
 [Lexend SemiBold](https://github.com/googlefonts/lexend) is distributed under
@@ -34,3 +49,9 @@ distributed under the MIT license. Its license is included in
 `licenses/NEU-REPO-MIT.txt`. The local conversion script is
 `tools/import-neu.mjs`. The browser uses the bundled snapshot and makes no
 network requests.
+
+# RedSandMacro
+
+The route follower, waypoint markers, camera control, drill handling and X11
+Picture in Picture window are adapted from RedSandMacro (RSM) for 26.3.
+The CC0 1.0 Universal dedication is included in `licenses/RedSandMacro-CC0.txt`.

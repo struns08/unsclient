@@ -197,7 +197,7 @@ final class ItemSearchScreen extends Screen {
         int right=recipePaneX()+recipePaneW()-(recipeTab&&!recipeSearch?144:66);
         return Math.max(recipePaneX()+8,Math.min(titleX+textWidth+12,right));
     }
-    private int terminalDesign() {return UnsClient.STATS.option("itemTerminalDesign",0,3);}
+    private int terminalDesign() {return HudStyle.designFor(37)-1;}
     private boolean minecraftStyle() {return terminalDesign()==0;}
     private int tint(int color) {
         if(terminalDesign()!=0) return switch(color) {

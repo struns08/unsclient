@@ -18,7 +18,7 @@ import java.time.LocalDate;
 import java.util.*;
 
 public final class UnsClient implements ClientModInitializer {
-    public static KeyMapping openKey, autoClickKey, freelookKey, itemSearchKey, zoomKey, chatPeekKey;
+    public static KeyMapping openKey, autoClickKey, freelookKey, itemSearchKey, zoomKey, chatPeekKey, farmerKey, redSandKey, dianaWarpKey, dianaShareKey, slotSwapKey;
     public static final Stats STATS = new Stats();
     private static boolean openRequested;
     private static boolean itemSearchRequested;
@@ -47,6 +47,11 @@ public final class UnsClient implements ClientModInitializer {
         var category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("uns", "general"));
         openKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.uns.open_gui", InputConstants.UNKNOWN.getValue(), category));
         autoClickKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.uns.auto_click", InputConstants.UNKNOWN.getValue(), category));
+        farmerKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.uns.programmable_farmer", InputConstants.UNKNOWN.getValue(), category));
+        redSandKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.uns.red_sand_farmer", InputConstants.UNKNOWN.getValue(), category));
+        slotSwapKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.uns.slot_swap",InputConstants.UNKNOWN.getValue(),category));
+        dianaWarpKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.uns.diana_warp",InputConstants.UNKNOWN.getValue(),category));
+        dianaShareKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.uns.diana_share",InputConstants.KEY_Y,category));
         freelookKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.uns.freelook", InputConstants.UNKNOWN.getValue(), category));
         itemSearchKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.uns.item_search", InputConstants.UNKNOWN.getValue(), category));
         zoomKey=KeyMappingHelper.registerKeyMapping(new KeyMapping("key.uns.zoom",InputConstants.KEY_C,category));
@@ -119,12 +124,20 @@ public final class UnsClient implements ClientModInitializer {
             disconnectedAt=0;
         });
         ClientPlayConnectionEvents.DISCONNECT.register((handler,client)->{
+            ProfitTracker.reset();
+            Diana.reset(true);
+            DianaTracker.disconnect();
+            FarmerSafety.interrupt("Disconnected");
+            PictureInPicture.interrupt();
             QuickFish.reset(client);
             PartyAssist.cancel();
             ForgeAlerts.connectionChanged();
             joinCheckPending=false;
             if(hypixelJoinAnnounced) disconnectedAt=System.currentTimeMillis();
         });
+        ClientTickEvents.START_CLIENT_TICK.register(ProgrammableFarmer::tick);
+        RedSandFarmer.init();
+        Diana.init();
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             long now=System.currentTimeMillis();
             if(joinCheckPending && client.player!=null) {
@@ -169,6 +182,7 @@ public final class UnsClient implements ClientModInitializer {
             PartyAssist.tick(client);
             SkillTracker.tick();
             VisualFeatures.tick(client);
+            HeldItemVisuals.tick();
             AbilityCooldownHud.tick(client);
             EventAlerts.tick(client);
             DrillFuelAlerts.tick(client);
@@ -181,6 +195,7 @@ public final class UnsClient implements ClientModInitializer {
             MetalDetectorSolver.tick(client);
             PetDisplay.tick(client);
             ProfitTracker.tick(client);
+            Diana.tick(client);
             QuickFish.tick(client);
             TreasureChestSolver.tick(client);
             CrystalSharing.tick(client);
@@ -203,6 +218,7 @@ public final class UnsClient implements ClientModInitializer {
             });
         net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.ALLOW_GAME.register((message,overlay)->{
             if(overlay) {VisualFeatures.actionBar(message.getString());MetalDetectorSolver.actionBar(message.getString());}
+            if(!overlay && !Diana.chat(message.getString())) return false;
             boolean allowed=Slayers.allowChat(message,overlay);
             if(allowed && !ActualGameChat.isPlayerMessage(message.getString())) {
                 ActualGameChat.record(message.getString());
@@ -213,7 +229,10 @@ public final class UnsClient implements ClientModInitializer {
             return allowed;
         });
         net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((client,screen,width,height)->{
+            FarmerSafety.interrupt("Menu opened");
+            PictureInPicture.interrupt();
             CopyMessage.install(screen);
+            SlotSwapping.install(screen);
             CommissionMarkers.screenOpened(client,screen);
         });
         net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.replaceElement(
@@ -291,6 +310,20 @@ public final class UnsClient implements ClientModInitializer {
         public boolean trackLocations = true;
         public boolean commissionMarkers;
         public boolean autoClickEnabled() { return Boolean.parseBoolean(data.getProperty("autoClickEnabled","false")); }
+        void resetDianaOptions() {
+            data.keySet().removeIf(k->k.toString().startsWith("visual.diana.") || k.toString().startsWith("text.diana."));
+        }
+        void syncDianaTracker(String tracker) {
+            for(String group:List.of("visual.diana.","text.diana.")) {
+                String target=group+tracker+".",source=group+"universal.";
+                for(String key:List.of("mode","uptime","onlySession","afk","source","search","recent","exclude","table",
+                        "limit","hourly","hideValue","inventory","chat","minChat","title","minTitle","order")) {
+                    String value=data.getProperty(source+key);
+                    if(value==null) data.remove(target+key);
+                    else data.setProperty(target+key,value);
+                }
+            }
+        }
         public boolean flag(String key,boolean fallback) { return Boolean.parseBoolean(data.getProperty("visual."+key,""+fallback)); }
         public void setFlag(String key,boolean value) { data.setProperty("visual."+key,""+value); }
         public int option(String key,int fallback,int count) {
@@ -335,7 +368,7 @@ public final class UnsClient implements ClientModInitializer {
         }
         public void setHudScale(int index,float scale) { data.setProperty("hudScale."+index,""+clampHudScale(index,scale)); }
         public void resetHudPositions() {
-            resetHudPositions(0,14);
+            resetHudPositions(0,HudEditorScreen.slotCount());
         }
         public void resetHudPositions(int first,int end) {
             for(int i=first;i<end;i++) {data.remove("hudPos."+i+".x");data.remove("hudPos."+i+".y");data.remove("hudAnchor."+i);data.remove("hudScale."+i);}

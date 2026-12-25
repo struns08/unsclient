@@ -1,6 +1,11 @@
 package dev.uns.client;
 
 import java.util.*;
+import dev.uns.client.mixin.ContainerSlotClickAccessor;
+import dev.uns.client.mixin.RecipeBookAccessor;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.screens.recipebook.RecipeBookComponent;
+import static dev.uns.client.CraftPanelLayout.TOP;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
 import net.minecraft.client.Minecraft;
@@ -8,12 +13,10 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
-import tech.thatgravyboat.skyblockapi.api.profile.items.sacks.SacksAPI;
 import tech.thatgravyboat.skyblockapi.api.repo.apis.SkyBlockItemsRepo;
 
 /** Inventory-side recipe checklist, using current inventory and synced sack counts. */
 public final class CraftHelper {
-    private static final int WIDTH=220,TOP=58,ROW=31,LIMIT=8;
     private record Need(String id,ItemStack stack,long required,int depth,String path) {
         Need(String id,ItemStack stack,long required) {this(id,stack,required,0,id);}
     }
@@ -25,8 +28,7 @@ public final class CraftHelper {
     private static long refreshedAt;
     private static final Map<String,Long> owned=new HashMap<>();
     private static net.minecraft.client.gui.screens.Screen drawnScreen;
-    private static HudLayout.Bounds drawnBounds;
-    private static int drawnHeight;
+    private static CraftPanelLayout drawn;
     private static final org.joml.Matrix3x2f screenToPanel=new org.joml.Matrix3x2f();
     private static List<Control> controls=List.of();
     private static final class Control extends net.minecraft.client.gui.components.AbstractWidget {
@@ -71,9 +73,9 @@ public final class CraftHelper {
                     && SkyblockContext.onSkyblock(client)) refresh();
         });
         ScreenEvents.AFTER_INIT.register((client,screen,w,h)->{
-            if(!(screen instanceof AbstractContainerScreen<?>)) return;
+            if(!(screen instanceof AbstractContainerScreen<?> container)) return;
             List<Control> widgets=new ArrayList<>();
-            for(int i=0;i<3+LIMIT;i++) {
+            for(int i=0;i<3+CraftPanelLayout.MAX_ROWS;i++) {
                 final int action=i;
                 Control control=new Control(()->activate(action));
                 widgets.add(control);
@@ -83,32 +85,31 @@ public final class CraftHelper {
                 controls=widgets;
                 hidePanel();
                 if(tracking() && SkyblockContext.onSkyblock(client)) {
-                    drawnScreen=screen;render(g,false);
+                    refresh();
+                    drawnScreen=screen;
+                    drawn=layout(container,g.guiWidth(),g.guiHeight());
+                    scroll=Math.clamp(scroll,0,drawn.maxScroll(needs.size()));
+                    draw(g,drawn,false,mx,my);
                 }
             });
 
             ScreenMouseEvents.allowMouseScroll(screen).register((s,x,y,horizontal,vertical)->{
                 if(!tracking()) return true;
-                if(screen!=drawnScreen || drawnBounds==null) return true;
+                if(screen!=drawnScreen || drawn==null || vertical==0 || drawn.maxScroll(needs.size())==0) return true;
                 var local=screenToPanel.transformPosition((float)x,(float)y,new org.joml.Vector2f());
-                if(local.x<0 || local.x>=WIDTH || local.y<TOP || local.y>=TOP+visibleRows()*rowHeight()) return true;
-                scroll=Math.clamp(scroll+(vertical>0?-1:1),0,Math.max(0,needs.size()-visibleRows()));return false;
+                if(!drawn.overRows(local.x,local.y)) return true;
+                scroll=Math.clamp(scroll+(vertical>0?-1:1),0,drawn.maxScroll(needs.size()));return false;
             });
         });
     }
     private static boolean compact() {return UnsClient.STATS.option("craftHelperLayout",0,2)==1;}
-    // Keep the panel identical for every recipe; extra ingredients use the scroll area.
-    private static int visibleRows() {return 4;}
-    private static int rowHeight() {return compact()?16:ROW;}
-    private static int craftDesign() {return HudStyle.designFor(48);}
-    private static boolean icons() {return UnsClient.STATS.flag("craftHelperIcons",true);}
     static boolean enabled() {return UnsClient.STATS.flag("craftHelper",false);}
     private static boolean tracking() {
         return enabled() && !UnsClient.STATS.textOption("craftHelperItem","").isBlank();
     }
     private static void hidePanel() {
         drawnScreen=null;
-        drawnBounds=null;
+        drawn=null;
         for(Control control:controls) control.visible=control.active=false;
     }
     static void track(String id,int amount,int recipe) {
@@ -177,7 +178,7 @@ public final class CraftHelper {
         List<Need> visible=new ArrayList<>();
         for(Need root:roots) appendTree(root,visible,new HashSet<>());
         needs=List.copyOf(visible);
-        scroll=Math.clamp(scroll,0,Math.max(0,needs.size()-visibleRows()));
+        if(drawn!=null) scroll=Math.clamp(scroll,0,drawn.maxScroll(needs.size()));
     }
     private static boolean canExpand(Need need) {
         if(need.depth()>=6) return false;
@@ -213,134 +214,181 @@ public final class CraftHelper {
         }
         visiting.remove(need.id());
     }
+    private static CraftPanelLayout layout(AbstractContainerScreen<?> screen,int w,int h) {
+        int left=(w-176)/2,top=(h-166)/2,right=left+176,bottom=top+166;
+        boolean bookOpen=false;
+        if(screen!=null) {
+            var container=(ContainerSlotClickAccessor)screen;
+            left=container.uns$leftPos();
+            right=left+container.uns$imageWidth();
+            top=container.uns$topPos();
+            bottom=top+container.uns$imageHeight();
+            for(var child:screen.children()) {
+                if(!(child instanceof RecipeBookComponent<?> book) || !book.isVisible()) continue;
+                bookOpen=true;
+                var access=(RecipeBookAccessor)book;
+                left=access.uns$bookX();
+                right=Math.max(right,left+RecipeBookComponent.IMAGE_WIDTH);
+                top=Math.min(top,(h-RecipeBookComponent.IMAGE_HEIGHT)/2);
+                bottom=Math.max(bottom,(h+RecipeBookComponent.IMAGE_HEIGHT)/2);
+                break;
+            }
+        }
+        var stats=UnsClient.STATS;
+        boolean saved=stats.hasHudPosition(15);
+        return CraftPanelLayout.fit(w,h,needs.size(),compact(),stats.hudScale(15),
+            saved?stats.hudPosition(15,true):-1,saved?stats.hudPosition(15,false):-1,
+            new CraftPanelLayout.Area(left,top,right,bottom),bookOpen);
+    }
+
     static HudLayout.Bounds bounds(int w,int h) {
-        refresh();int height=TOP+visibleRows()*rowHeight()+18;
-        var b=HudLayout.bounds(15,w,h,WIDTH,height);
-        if(UnsClient.STATS.hasHudPosition(15)) return b;
-        float scale=Math.min(b.width()/(float)WIDTH,Math.max(70,w/2f-104)/WIDTH);
-        int bw=Math.round(WIDTH*scale),bh=Math.round(height*scale);
-        return new HudLayout.Bounds(Math.max(8,w/2-88-bw-8),Math.max(8,(h-bh)/2),bw,bh);
+        refresh();
+        var b=layout(null,w,h);
+        return new HudLayout.Bounds(b.x(),b.y(),b.width(),b.height());
     }
-    static void renderPreview(GuiGraphicsExtractor g,HudLayout.Bounds b) {draw(g,b,true);}
-    private static void render(GuiGraphicsExtractor g,boolean preview) {
-        refresh();drawnBounds=bounds(g.guiWidth(),g.guiHeight());
-        drawnHeight=TOP+visibleRows()*rowHeight()+18;
-        draw(g,drawnBounds,preview);
+
+    static void renderPreview(GuiGraphicsExtractor g,HudLayout.Bounds b) {
+        draw(g,layout(null,g.guiWidth(),g.guiHeight()),true,-1,-1);
     }
-    private static void drawQuantity(GuiGraphicsExtractor g,int color) {
+
+    private record Colors(int ink,int muted,int card,int inset,int hover,int ready,int partial,int missing) {}
+    private static final Colors LIGHT=new Colors(0xff202631,0xff444d5a,0xffe1e3e6,0xffb5bac0,
+        0xfff8fafc,0xff106b4c,0xff985206,0xffae3539);
+    private static final Colors DARK=new Colors(0xfff2f5f9,0xffb4bdc9,0xff21252c,0xff454c57,
+        0xff353e4a,0xff68dfae,0xffffc16e,0xffff858b);
+    private static final Colors GLASS=new Colors(0xfff7f9ff,0xffd2dbe8,0x99141b25,0x65a5b8d2,
+        0xc838475b,0xff78edc0,0xffffd18b,0xffff9c9c);
+
+    private static String fit(Font font,String text,int width) {
+        if(font.width(text)<=width) return text;
+        if(width<font.width("…")) return "";
+        return font.plainSubstrByWidth(text,width-font.width("…"))+"…";
+    }
+
+    private static String shortCount(long value) {
+        if(value<1000) return Long.toString(value);
+        double n=value;
+        int unit=0;
+        while(n>=1000 && unit<6) {n/=1000;unit++;}
+        return String.format(Locale.ROOT,n<10?"%.1f%c":"%.0f%c",n," KMBTQE".charAt(unit));
+    }
+
+    private static void button(GuiGraphicsExtractor g,int action,int x,int y,int width,String text,int color,
+                               Colors c,boolean preview,float mx,float my) {
+        if(!preview) place(controls.get(action),g.pose(),x,y,width,15);
+        boolean hover=mx>=x && mx<x+width && my>=y && my<y+15;
+        g.fill(x,y,x+width,y+15,hover?c.hover:c.card);
+        g.fill(x,y+14,x+width,y+15,hover?color:c.inset);
         var font=Minecraft.getInstance().font;
-        int center=WIDTH/2;
-        g.fill(center-47,37,center-29,53,0xff353535);
-        g.fill(center+29,37,center+47,53,0xff353535);
-        g.text(font,"-",center-40,41,0xffff5555,false);
-        g.text(font,"+",center+35,41,0xff55ff55,false);
-        String text=Integer.toString(amount());
-        g.text(font,text,center-font.width(text)/2,41,color,false);
+        g.text(font,text,x+(width-font.width(text))/2,y+3,color,false);
     }
-    private static void drawCompact(GuiGraphicsExtractor g,List<Need> rows,int height,boolean preview) {
+
+    private static void draw(GuiGraphicsExtractor g,CraftPanelLayout b,boolean preview,int mouseX,int mouseY) {
         var font=Minecraft.getInstance().font;
-        HudStyle.graphicsFrame(g,0,0,WIDTH,height);
-        if(!target().isBlank()) {
-            g.text(font,"Untrack",WIDTH-61,9,0xffff5555,false);
-        }
-        var output=SkyBlockItemsRepo.INSTANCE.getItemStackOrDefault(target());
-        if(icons() && !output.isEmpty()) g.item(output,7,22);
-        Component title=output.isEmpty()?Component.literal("Choose a recipe"):output.getHoverName();
-        g.text(font,font.split(title,WIDTH-42).getFirst(),icons()?29:9,25,0xffffffff,false);
-        drawQuantity(g,0xffeeeeee);
-        int end=Math.min(rows.size(),scroll+visibleRows());
-        for(int i=scroll;i<end;i++) {
-            Need need=rows.get(i);int y=TOP+(i-scroll)*rowHeight();
-            long have=preview?80:owned.getOrDefault(need.id(),0L);
-            int color=have==0?0xffff5555:have<need.required()?0xffffaa00:0xff55ff55;
-            int indent=Math.min(need.depth(),4)*8;
-            String count=String.format(Locale.US,"%,d/%,d",have,need.required());
-            int countX=WIDTH-28-font.width(count);
-            g.text(font,count,countX,y+2,color,false);
-            Component name=need.stack().isEmpty()?Component.literal(need.id().replace('_',' ')):need.stack().getHoverName();
-            int nameX=9+indent;
-            g.text(font,font.split(name,Math.max(10,countX-nameX-5)).getFirst(),nameX,y+2,0xffffffff,false);
-            drawExpand(g,need,y);
-        }
-        drawScroll(g,rows.size());
-        if(rows.isEmpty()) g.text(font,"Track a recipe in /uns items",9,TOP+4,0xffaaaaaa,false);
-        g.text(font,rows.size()>visibleRows()?"Scroll for more ingredients":"All synced storage",8,height-13,0xffaaaaaa,false);
-    }
-    private static void draw(GuiGraphicsExtractor g,HudLayout.Bounds b,boolean preview) {
-        HudStyle.use(48);
-        var font=Minecraft.getInstance().font;
+        int design=HudStyle.designFor(48);
+        var c=design==1?LIGHT:design==2?DARK:GLASS;
+        int w=b.contentWidth(),height=b.contentHeight(),row=b.rowHeight();
+        boolean compact=compact();
         List<Need> rows=needs;
         if(preview && rows.isEmpty()) rows=List.of(new Need("MITHRIL",new ItemStack(net.minecraft.world.item.Items.PRISMARINE_CRYSTALS),160));
-        int height=TOP+visibleRows()*rowHeight()+18;
-        var pose=g.pose();pose.pushMatrix();pose.translate(b.x(),b.y());pose.scale(b.width()/(float)WIDTH,b.height()/(float)height);
-        if(!preview) {
-            screenToPanel.set(pose).invert();
-            if(controls.size()==3+LIMIT && !target().isBlank()) {
-                place(controls.get(0),pose,WIDTH/2-47,37,18,16);
-                place(controls.get(1),pose,WIDTH/2+29,37,18,16);
-                place(controls.get(2),pose,WIDTH-65,5,57,15);
-                for(int i=0;i<visibleRows() && scroll+i<needs.size();i++) {
-                    Need need=needs.get(scroll+i);
-                    if(canExpand(need))
-                        place(controls.get(3+i),pose,WIDTH-25,TOP+i*rowHeight(),19,rowHeight());
+        int start=preview?0:scroll;
+        int end=Math.min(rows.size(),start+b.rows());
+        var pose=g.pose();
+        pose.pushMatrix();
+        pose.translate(b.x(),b.y());
+        pose.scale(b.width()/(float)w,b.height()/(float)height);
+        var mouse=new org.joml.Vector2f(-1,-1);
+        if(!preview) screenToPanel.set(pose).invert().transformPosition(mouseX,mouseY,mouse);
+        HudStyle.graphicsFrame(g,0,0,w,height,design,1f);
+
+        String id=target();
+        var output=id.isBlank()?ItemStack.EMPTY:SkyBlockItemsRepo.INSTANCE.getItemStack(id);
+        boolean icon=output!=null && !output.isEmpty();
+        int titleX=icon?35:10;
+        if(icon) {
+            g.fill(9,8,30,29,c.card);
+            g.item(output,12,10);
+        }
+        g.text(font,fit(font,"Crafting Helper",w-titleX-64),titleX,8,c.muted,false);
+        String title=!icon?(id.isBlank()?"Choose a recipe":id.replace('_',' ')):output.getHoverName().getString();
+        String shown=fit(font,title,w-titleX-10);
+        g.text(font,shown,titleX,21,c.ink,false);
+        if(!shown.equals(title) && mouse.x>=titleX && mouse.x<w && mouse.y>=19 && mouse.y<31)
+            g.setTooltipForNextFrame(Component.literal(title),mouseX,mouseY);
+        if(!id.isBlank()) button(g,2,w-60,5,51,"Untrack",c.missing,c,preview,mouse.x,mouse.y);
+        button(g,0,9,35,17,"-",c.ink,c,preview,mouse.x,mouse.y);
+        button(g,1,74,35,17,"+",c.ink,c,preview,mouse.x,mouse.y);
+        String quantity=Integer.toString(amount());
+        g.text(font,quantity,50-font.width(quantity)/2,38,c.ink,false);
+
+        int complete=0;
+        var materials=preview && roots.isEmpty()?rows:roots;
+        for(var need:materials) if((preview?80:owned.getOrDefault(need.id(),0L))>=need.required()) complete++;
+        if(!materials.isEmpty()) {
+            boolean ready=complete==materials.size();
+            String summary=complete+" / "+materials.size()+" ready";
+            if(font.width(summary)>w-106) summary=complete+"/"+materials.size();
+            g.text(font,summary,w-10-font.width(summary),38,ready?c.ready:c.muted,false);
+            g.fill(9,53,w-9,55,c.inset);
+            if(complete>0) g.fill(9,53,9+(w-18)*complete/materials.size(),55,c.ready);
+        }
+
+        for(int i=start;i<end;i++) {
+            var need=rows.get(i);
+            int y=TOP+(i-start)*row;
+            long have=preview?80:owned.getOrDefault(need.id(),0L);
+            int color=have>=need.required()?c.ready:have>0?c.partial:c.missing;
+            int indent=Math.min(need.depth(),5)*(w<200?6:10);
+            boolean expand=canExpand(need);
+            boolean hover=mouse.x>=7 && mouse.x<w-8 && mouse.y>=y && mouse.y<y+row-1;
+            if(!preview && expand) place(controls.get(3+i-start),pose,7+indent,y,w-16-indent,row-1);
+            if(indent>0) {
+                g.fill(3+indent,y-2,4+indent,y+row/2,c.inset);
+                g.fill(3+indent,y+row/2,7+indent,y+row/2+1,c.inset);
+            }
+            g.fill(7+indent,y,w-8,y+row-1,hover && expand?c.hover:c.card);
+            g.fill(7+indent,y,9+indent,y+row-1,color);
+            int nameX=13+indent;
+            if(!need.stack().isEmpty()) {
+                g.item(need.stack(),nameX,y+(row-16)/2);
+                nameX+=20;
+            }
+            int right=w-(expand?26:14);
+            String name=need.stack().isEmpty()?need.id().replace('_',' '):need.stack().getHoverName().getString();
+            String exact=String.format(Locale.US,"%,d / %,d",have,need.required());
+            String count=font.width(exact)>(right-nameX)*(compact?.52f:.72f)
+                ?shortCount(have)+"/"+shortCount(need.required()):exact;
+            int countX=compact?right-font.width(count):nameX;
+            int nameWidth=(compact?countX-5:right)-nameX;
+            String label=fit(font,name,nameWidth);
+            g.text(font,label,nameX,y+(compact?4:3),c.ink,false);
+            g.text(font,count,countX,y+(compact?4:14),color,false);
+            if(!compact) {
+                int bar=Math.min(50,right-nameX-font.width(count)-8);
+                if(bar>=20) {
+                    g.fill(right-bar,y+17,right,y+20,c.inset);
+                    int filled=(int)Math.round(bar*Math.min(1,have/(double)Math.max(1,need.required())));
+                    if(filled>0) g.fill(right-bar,y+17,right-bar+filled,y+20,color);
                 }
             }
-        }
-        if(compact()) {drawCompact(g,rows,height,preview);pose.popMatrix();return;}
-        HudStyle.graphicsFrame(g,0,0,WIDTH,height);
-        g.text(font,"Crafting Helper",8,8,HudStyle.design()!=1?0xffeeeeee:0xff404040,false);
-        if(!target().isBlank()) {
-            g.fill(WIDTH-65,5,WIDTH-8,20,0xff777777);
-            g.fill(WIDTH-64,6,WIDTH-9,19,0xffa0a0a0);
-            g.text(font,"Untrack",WIDTH-60,9,0xffffffff,false);
-        }
-        ItemStack output=SkyBlockItemsRepo.INSTANCE.getItemStackOrDefault(target());
-        Component title=output.isEmpty()?Component.literal("Choose a recipe to track"):output.getHoverName();
-        if(icons() && !output.isEmpty()) g.item(output,8,23);
-        g.text(font,font.split(title,WIDTH-40).getFirst(),icons()?29:8,25,0xff404040,false);
-        drawQuantity(g,HudStyle.design()!=1?0xffeeeeee:0xff505050);
-        int end=Math.min(rows.size(),scroll+visibleRows());
-        for(int i=scroll;i<end;i++) {
-            Need need=rows.get(i);int y=TOP+(i-scroll)*rowHeight();
-            long have=preview?80:owned.getOrDefault(need.id(),0L);
-            int color=have==0?0xffdd3333:have<need.required()?0xffff9900:0xff208020;
-            int indent=Math.min(need.depth(),5)*16;
-            if(indent>0) {
-                g.fill(indent-1,y-2,indent,y+ROW/2,0xff777777);
-                g.fill(indent-1,y+ROW/2,indent+6,y+ROW/2+1,0xff777777);
+            if(expand) {
+                int x=w-17,cy=y+row/2;
+                g.fill(x-3,cy-1,x+4,cy+1,c.muted);
+                if(!expanded.contains(need.path())) g.fill(x,cy-4,x+2,cy+3,c.muted);
             }
-            g.fill(6+indent,y,WIDTH-6,y+ROW-2,HudStyle.design()==3?0x308b8b8b:0xff8b8b8b);
-            g.fill(7+indent,y+1,WIDTH-7,y+ROW-3,HudStyle.design()==3?0x30252525:0xff252525);
-            if(icons() && !need.stack().isEmpty()) g.item(need.stack(),9+indent,y+6);
-            Component name=need.stack().isEmpty()?Component.literal(need.id().replace('_',' ')):need.stack().getHoverName();
-            int nameX=(icons()?29:9)+indent;
-            g.text(font,font.split(name,WIDTH-nameX-40).getFirst(),nameX,y+3,0xffffffff,false);
-            String count=String.format(Locale.US,"%,d / %,d",have,need.required());
-            g.text(font,count,(icons()?29:9)+indent,y+15,color,false);
-            int x=WIDTH-36;
-            if(have>=need.required()) {g.fill(x,y+12,x+3,y+16,color);g.fill(x+3,y+14,x+6,y+18,color);g.fill(x+6,y+8,x+9,y+16,color);}
-            else if(have==0) for(int j=0;j<7;j++) {g.fill(x+j,y+9+j,x+j+2,y+11+j,color);g.fill(x+6-j,y+9+j,x+8-j,y+11+j,color);}
-            else g.fill(x,y+12,x+9,y+15,color);
-            drawExpand(g,need,y+7);
+            if(hover && (!label.equals(name) || !count.equals(exact)))
+                g.setComponentTooltipForNextFrame(font,List.of(Component.literal(name),Component.literal(exact)),mouseX,mouseY);
         }
-        drawScroll(g,rows.size());
-        if(rows.isEmpty()) g.text(font,"Open /uns items and track a recipe.",8,TOP+8,0xff404040,false);
-        g.text(font,rows.size()>visibleRows()?"Scroll for more ingredients":"All synced storage",8,height-13,HudStyle.design()!=1?0xffaaaaaa:0xff505050,false);
+        if(rows.isEmpty()) g.text(font,fit(font,"Choose a recipe in /uns items",w-20),10,TOP+8,c.muted,false);
+        if(rows.size()>b.rows()) {
+            int track=b.rows()*row-1,thumb=Math.max(10,track*b.rows()/rows.size());
+            int y=TOP+(track-thumb)*start/b.maxScroll(rows.size());
+            g.fill(w-6,TOP,w-4,TOP+track,c.inset);
+            g.fill(w-6,y,w-4,y+thumb,c.muted);
+            String range=(start+1)+"–"+end+" / "+rows.size();
+            g.text(font,range,w-10-font.width(range),height-14,c.muted,false);
+        }
+        g.text(font,w<200?"All storage":"All synced storage",10,height-14,c.muted,false);
         pose.popMatrix();
-    }
-    private static void drawExpand(GuiGraphicsExtractor g,Need need,int y) {
-        if(!canExpand(need)) return;
-        int x=WIDTH-17,color=0xffaaaaee;
-        if(expanded.contains(need.path())) {
-            for(int i=0;i<4;i++) g.fill(x-3+i,y+4+i,x+4-i,y+5+i,color);
-        } else for(int i=0;i<4;i++) g.fill(x-1+i,y+2+i,x+i,y+9-i,color);
-    }
-    private static void drawScroll(GuiGraphicsExtractor g,int count) {
-        if(count<=visibleRows()) return;
-        int height=visibleRows()*rowHeight()-2;
-        int thumb=Math.max(12,height*visibleRows()/count);
-        int y=TOP+(height-thumb)*scroll/Math.max(1,count-visibleRows());
-        g.fill(WIDTH-6,TOP,WIDTH-3,TOP+height,0xff555555);
-        g.fill(WIDTH-6,y,WIDTH-3,y+thumb,0xffdddddd);
     }
 }

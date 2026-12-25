@@ -29,6 +29,16 @@ final class HudLayout {
                 y=screenH-48;
                 return new Bounds(x,y,w,h);
             }
+            if(index>=18 && index<=20) {
+                int edge=screenW/2+94,room=screenW-edge-MARGIN;
+                boolean split=room>=2*w+2;
+                int row=index==18?(split?1:2):index==19 && !split?1:0;
+                x=edge+(split && index==19?w+2:0);
+                y=screenH-5-(h+1)*(row+1);
+                return new Bounds(Math.min(x,screenW-MARGIN-w),y,w,h);
+            }
+            if(index==21) return new Bounds((screenW-w)/2,Math.max(MARGIN,screenH/2-h-32),w,h);
+            if(index==22 || index==23) return new Bounds(index==22?MARGIN:screenW-w-MARGIN,MARGIN,w,h);
             if(index==5) return new Bounds((screenW-w)/2,Math.max(MARGIN,screenH-56-h),w,h);
             if(index==6) return new Bounds(Math.max(MARGIN,screenW-w-MARGIN),Math.max(MARGIN,screenH-h-MARGIN),w,h);
             if(index==16) return new Bounds(Math.max(MARGIN,screenW-w-MARGIN),Math.max(MARGIN,(screenH-h)/2),w,h);

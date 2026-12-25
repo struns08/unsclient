@@ -26,7 +26,7 @@ final class ForgeNotifications {
         if(client.player==null || client.gui.screen()!=null || !SkyblockContext.onSkyblock(client)) return;
         boolean motion=UnsClient.STATS.flag("forgeCardAnimation",true) && UnsClient.STATS.flag("uiAnimations",true);
         int selection=UnsClient.STATS.option("forgeCardDesign",0,5);
-        int style=selection==0?HudStyle.designFor(24):selection-1,height=44,index=0;
+        int style=selection==0?HudStyle.defaultDesign():selection-1,height=44,index=0;
         var font=client.font;
         for(var card:cards) {
             Component name=Component.literal(card.count+"x "+card.item.name());

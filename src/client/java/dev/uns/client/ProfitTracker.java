@@ -7,23 +7,26 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
-import tech.thatgravyboat.skyblockapi.api.profile.items.sacks.SacksAPI;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import tech.thatgravyboat.skyblockapi.api.events.hypixel.SacksChangeEvent;
+import tech.thatgravyboat.skyblockapi.api.remote.hypixel.pricing.BazaarAPI;
 import tech.thatgravyboat.skyblockapi.api.remote.hypixel.itemdata.ItemData;
 import tech.thatgravyboat.skyblockapi.api.repo.apis.SkyBlockItemsRepo;
 
-/** Session item-gain tracker. Counts are sampled across inventory and sacks together,
- *  so moving items between those locations does not count as a new gain. */
+/** Session value of selected drops from the inventory and signed sack notifications. */
 final class ProfitTracker {
     private static final int WIDTH=292,BASE_HEIGHT=88,ROW_HEIGHT=14,MAX_ROWS=8;
     private record Tracked(String id,String name,Component styledName) {}
-    private record Gain(String id,String name,Component styledName,double count) {}
+    private record Gain(String id,String name,Component styledName,double count,double value) {}
     private static final Map<String,Long> previous=new HashMap<>();
-    private static final Map<String,Double> previousEffective=new HashMap<>();
-    private static final Map<String,Double> session=new LinkedHashMap<>();
-    private static final Map<String,Double> conversionCache=new HashMap<>();
     private static List<Tracked> configured=List.of();
+    private static String selection;
+    private static ProfitLedger ledger;
+    private static Set<String> sackItems;
     private static Object world;
     private static long startedAt,lastValueUpdate,baselineUntil;
+    private static boolean inventoryOpen;
+    private static List<Gain> snapshot=List.of();
     private static int textureColor=-1,textureHeight=-1;
     private static final DashboardTexture PANEL=new DashboardTexture("custom_profit_tracker");
     private static final SmoothCanvas CANVAS=new SmoothCanvas();
@@ -32,37 +35,48 @@ final class ProfitTracker {
         return HudLayout.bounds(13,width,height,WIDTH,BASE_HEIGHT+MAX_ROWS*ROW_HEIGHT);
     }
 
+    private static long now() {return System.nanoTime()/1_000_000L;}
+
     static void tick(Minecraft client) {
-        if(!UnsClient.STATS.flag("profitTracker",false) || client.player==null || client.level==null
-                || !SkyblockContext.onSkyblock(client)) {
+        if(!UnsClient.STATS.flag("profitTracker",false)) {
+            if(ledger!=null) reset();
+            return;
+        }
+        if(client.player==null || client.level==null || !SkyblockContext.onSkyblock(client)) {
             world=null;
-            previous.clear();
             return;
         }
         refreshConfigured();
         if(configured.isEmpty()) return;
-        Map<String,Long> current=readCounts(client);
-        if(world!=client.level || startedAt==0) {
+        long time=now();
+        var current=readInventory(client,SackValues::id);
+        boolean open=client.gui.screen() instanceof AbstractContainerScreen<?>;
+        if(world!=client.level) {
+            // Ignore the initial slot sync on a new island. Warping keeps the current session.
             world=client.level;
-            Map<String,Double> baseline=effectiveCounts(current);
-            previous.clear();previous.putAll(current);previousEffective.clear();previousEffective.putAll(baseline);
-            session.clear();startedAt=System.currentTimeMillis();baselineUntil=startedAt+3000;
-            return;
+            baselineUntil=time+3000;
+            if(startedAt==0) startedAt=baselineUntil;
+        } else if(!open && !inventoryOpen && time>=baselineUntil) {
+            current.forEach((id,count)->ledger.change(id,count-previous.getOrDefault(id,0L),time));
+            previous.forEach((id,count)->{if(!current.containsKey(id)) ledger.change(id,-count,time);});
         }
-        Map<String,Double> effective=effectiveCounts(current);
-        if(System.currentTimeMillis()<baselineUntil) {
-            previous.clear();previous.putAll(current);
-            previousEffective.clear();previousEffective.putAll(effective);
-            return;
+        previous.clear();
+        previous.putAll(current);
+        inventoryOpen=open;
+        ledger.settle(time);
+        if(time-lastValueUpdate>=500) {
+            lastValueUpdate=time;
+            snapshot=gains();
         }
-        for(Tracked item:configured) {
-            double now=effective.getOrDefault(item.id(),0d),before=previousEffective.getOrDefault(item.id(),0d);
-            if(now>before) session.merge(item.id(),now-before,Double::sum);
-        }
-        previous.clear();previous.putAll(current);
-        previousEffective.clear();previousEffective.putAll(effective);
-        long now=System.currentTimeMillis();
-        if(now-lastValueUpdate>1000) lastValueUpdate=now;
+    }
+
+    static void sacks(SacksChangeEvent event) {
+        Minecraft client=Minecraft.getInstance();
+        long time=now();
+        if(ledger==null || world==null || world!=client.level || time<baselineUntil
+                || client.gui.screen() instanceof AbstractContainerScreen<?> || inventoryOpen) return;
+        // SacksAPI also changes totals when opening a sack. Only the signed chat event represents a delta.
+        for(var change:event.getChangedItems()) ledger.change(normalize(change.getItem()),change.getDiff(),time);
     }
 
     static void render(GuiGraphicsExtractor g,DeltaTracker delta) {
@@ -71,18 +85,19 @@ final class ProfitTracker {
                 || !SkyblockContext.onSkyblock(client)) return;
         refreshConfigured();
         HudLayout.Bounds b=bounds(g.guiWidth(),g.guiHeight());
-        List<Gain> gains=gains();
-        draw(g,b,gains,false);
+        draw(g,b,snapshot,false);
     }
 
     static void renderPreview(GuiGraphicsExtractor g,HudLayout.Bounds b) {
-        draw(g,b,List.of(new Gain("ENCHANTED_MITHRIL","Enchanted Mithril",Component.literal("Enchanted Mithril"),104),
-            new Gain("GEMSTONE_FINE_JADE","Fine Jade",Component.literal("Fine Jade"),23),
-            new Gain("SLUDGE_JUICE","Sludge Juice",Component.literal("Sludge Juice"),8)),true);
+        draw(g,b,List.of(new Gain("ENCHANTED_MITHRIL","Enchanted Mithril",Component.literal("Enchanted Mithril"),104,104000),
+            new Gain("GEMSTONE_FINE_JADE","Fine Jade",Component.literal("Fine Jade"),23,73600),
+            new Gain("SLUDGE_JUICE","Sludge Juice",Component.literal("Sludge Juice"),8,7000)),true);
     }
 
     static void reset() {
-        previous.clear();previousEffective.clear();session.clear();conversionCache.clear();startedAt=0;baselineUntil=0;world=null;
+        previous.clear();
+        configured=List.of();snapshot=List.of();selection=null;ledger=null;
+        world=null;startedAt=baselineUntil=lastValueUpdate=0;inventoryOpen=false;
     }
 
     private static void draw(GuiGraphicsExtractor g,HudLayout.Bounds b,List<Gain> gains,boolean preview) {
@@ -103,9 +118,9 @@ final class ProfitTracker {
         pose.scale(scale,scale);
         var font=Minecraft.getInstance().font;
         g.text(font,net.minecraft.network.chat.Component.literal("CUSTOM PROFIT").withStyle(style->style.withBold(true)),HudStyle.TITLE_X,8,Ui.ACCENT,false);
-        long elapsed=preview?3_721_000:startedAt==0?0:System.currentTimeMillis()-startedAt;
-        double total=preview?184_600:totalValue();
-        drawMetric(g,font,"Profit per hour: ",money(hourly(total,elapsed)),10,27,Ui.OK,WIDTH-20);
+        long elapsed=preview?3_721_000:startedAt==0?0:Math.max(0,now()-startedAt);
+        double total=gains.stream().mapToDouble(Gain::value).sum();
+        drawMetric(g,font,"Profit per hour: ",money(ProfitLedger.hourly(total,elapsed)),10,27,Ui.OK,WIDTH-20);
         drawMetric(g,font,"Session total: ",money(total),10,41,Ui.ACCENT,WIDTH-20);
         drawMetric(g,font,"Time Elapsed: ",duration(elapsed),10,55,Ui.MUTED,WIDTH-20);
         int y=BASE_HEIGHT-12;
@@ -114,7 +129,7 @@ final class ProfitTracker {
             drawGain(g,font,gain,10,y,WIDTH-20);
             y+=ROW_HEIGHT;
         }
-        if(gains.isEmpty() && !preview) vanillaText(g,font,"Add item IDs or names in module settings.",10,BASE_HEIGHT-9,Ui.MUTED,WIDTH-20);
+        if(gains.isEmpty() && !preview) vanillaText(g,font,configured.isEmpty()?"Select items in module settings.":"Waiting for drops…",10,BASE_HEIGHT-13,Ui.MUTED,WIDTH-20);
         pose.popMatrix();
     }
 
@@ -125,9 +140,8 @@ final class ProfitTracker {
     }
 
     private static void drawGain(GuiGraphicsExtractor g,net.minecraft.client.gui.Font font,Gain gain,int x,int y,int maxWidth) {
-        long amount=(long)Math.floor(gain.count()+1e-9);
-        String count=formatCount(amount)+"x ";
-        String value=money(itemValue(gain.id(),amount));
+        String count=formatCount(gain.count())+"x ";
+        String value=money(gain.value());
         String suffix=" - "+value;
         int nameWidth=Math.max(0,maxWidth-font.width(count)-font.width(suffix));
         Component name=gain.styledName();
@@ -152,81 +166,50 @@ final class ProfitTracker {
         g.text(font,fitted,x,y,HudStyle.textColor(color),false);
     }
 
-    private static Map<String,Long> readCounts(Minecraft client) {
+    static Map<String,Long> readInventory(Minecraft client,java.util.function.Function<ItemStack,String> itemId) {
         Map<String,Long> counts=new HashMap<>();
-        SacksAPI.INSTANCE.getSackItems().forEach((id,count)->counts.merge(normalize(id),Math.max(0,count.longValue()),Long::sum));
-        for(int i=0;i<client.player.getInventory().getContainerSize();i++) {
-            ItemStack stack=client.player.getInventory().getItem(i);
+        var stacks=client.player.getInventory().getNonEquipmentItems();
+        for(int i=0;i<stacks.size();i++) {
+            if(i==8) continue; // SkyBlock menu or quiver slot.
+            ItemStack stack=stacks.get(i);
             if(stack.isEmpty()) continue;
-            String id=SackValues.id(stack);
-            if(!id.isBlank()) counts.merge(normalize(id),(long)stack.getCount(),Long::sum);
+            String id=normalize(itemId.apply(stack));
+            if(!id.isBlank()) counts.merge(id,(long)stack.getCount(),Long::sum);
         }
         return counts;
     }
 
-    private static Map<String,Double> effectiveCounts(Map<String,Long> current) {
-        Map<String,Double> result=new HashMap<>();
-        for(Tracked target:configured) {
-            double total=0;
-            for(var entry:current.entrySet()) {
-                double weight=conversionWeight(target.id(),entry.getKey());
-                if(weight>0) total+=entry.getValue()*weight;
+    private static ProfitLedger.Packing packing(String id) {
+        return sackItems.contains(id)?recipePacking(id):null;
+    }
+    static ProfitLedger.Packing recipePacking(String id) {
+        for(var recipe:RecipeBrowserData.recipes(id)) {
+            if(!recipe.type().equals("Crafting")) continue;
+            String material=null;
+            long count=0;
+            for(var ingredient:recipe.ingredients()) {
+                String input=normalize(ingredient.id());
+                if(input.isEmpty()) {
+                    if(ingredient.type().isBlank() || ingredient.type().equalsIgnoreCase("empty")) continue;
+                    return null;
+                }
+                if(material!=null && !material.equals(input)) return null;
+                material=input;
+                count+=ingredient.count();
             }
-            result.put(target.id(),total);
+            if(material!=null && count>recipe.outputCount())
+                return new ProfitLedger.Packing(material,count,recipe.outputCount());
         }
-        return result;
-    }
-
-    /** Converts recipe ingredients and compacted outputs to equivalent units of the selected item. */
-    private static double conversionWeight(String target,String source) {
-        if(target.equals(source)) return 1;
-        String key=target+"|"+source;
-        Double cached=conversionCache.get(key);
-        if(cached!=null) return cached;
-        double weight=downRecipeWeight(target,source,new HashSet<>(),0);
-        if(weight<=0) weight=upRecipeWeight(source,target,new HashSet<>(),0);
-        if(weight>0) conversionCache.put(key,weight);
-        return weight;
-    }
-
-    /** Number of target units represented by one source ingredient. */
-    private static double downRecipeWeight(String output,String source,Set<String> visiting,int depth) {
-        if(output.equals(source)) return 1;
-        if(depth>=6 || !visiting.add(output)) return 0;
-        try {
-            for(RecipeBrowserData.Recipe recipe:RecipeBrowserData.recipes(output))
-                for(RecipeBrowserData.Ingredient ingredient:recipe.ingredients()) {
-                    String id=normalize(ingredient.id());
-                    if(id.isBlank()) continue;
-                    if(id.equals(source)) return 1d/Math.max(1,ingredient.count());
-                    double nested=downRecipeWeight(id,source,visiting,depth+1);
-                    if(nested>0) return nested/Math.max(1,ingredient.count());
-                }
-        } finally {visiting.remove(output);}
-        return 0;
-    }
-
-    /** Number of target ingredients consumed by one compacted source output. */
-    private static double upRecipeWeight(String output,String target,Set<String> visiting,int depth) {
-        if(output.equals(target)) return 1;
-        if(depth>=6 || !visiting.add(output)) return 0;
-        try {
-            for(RecipeBrowserData.Recipe recipe:RecipeBrowserData.recipes(output))
-                for(RecipeBrowserData.Ingredient ingredient:recipe.ingredients()) {
-                    String id=normalize(ingredient.id());
-                    if(id.isBlank()) continue;
-                    if(id.equals(target)) return Math.max(1,ingredient.count());
-                    double nested=upRecipeWeight(id,target,visiting,depth+1);
-                    if(nested>0) return nested*Math.max(1,ingredient.count());
-                }
-        } finally {visiting.remove(output);}
-        return 0;
+        return null;
     }
 
     private static void refreshConfigured() {
-        String raw=UnsClient.STATS.textOption("profitTrackerItems","");
+        String raw=UnsClient.STATS.textOption("profitTrackerItems","ENCHANTED_MITHRIL");
+        if(raw.equals(selection)) return;
+        reset();
+        selection=raw;
         List<Tracked> next=new ArrayList<>();
-        Set<String> seen=new HashSet<>();
+        Set<String> seen=new LinkedHashSet<>();
         for(String token:raw.split(",")) {
             String value=token.strip();if(value.isEmpty()) continue;
             String id=value.matches("[A-Za-z0-9_:.-]+")&&value.equals(value.toUpperCase(Locale.ROOT))
@@ -236,46 +219,38 @@ final class ProfitTracker {
             if(!seen.add(id)) continue;
             String name=value;
             Component styledName=Component.literal(value);
-            ItemStack stack=SkyBlockItemsRepo.INSTANCE.getItemStackOrDefault(id);
-            if(!stack.isEmpty()) {styledName=stack.getHoverName();name=SackValues.clean(styledName.getString());}
+            ItemStack stack=SkyBlockItemsRepo.INSTANCE.getItemStack(id);
+            if(stack!=null && !stack.isEmpty()) {styledName=stack.getHoverName();name=SackValues.clean(styledName.getString());}
             next.add(new Tracked(id,name,styledName));
         }
-        if(next.equals(configured)) return;
         configured=List.copyOf(next);
-        previous.clear();previousEffective.clear();session.clear();conversionCache.clear();startedAt=0;baselineUntil=0;world=null;
+        sackItems=new HashSet<>(seen);
+        for(String id:SackValues.grindableItemIds()) sackItems.add(normalize(id));
+        ledger=new ProfitLedger(seen,ProfitTracker::packing);
     }
 
     private static List<Gain> gains() {
         List<Gain> result=new ArrayList<>();
+        boolean bazaar=UnsClient.STATS.flag("profitTrackerBazaar",true);
         for(Tracked item:configured) {
-            double amount=session.getOrDefault(item.id(),0d);
-            if(amount>=1) result.add(new Gain(item.id(),item.name(),item.styledName(),amount));
+            double amount=ledger.count(item.id());
+            if(amount<=0) continue;
+            Float npc=ItemData.INSTANCE.getNpcSellPrice(item.id());
+            var product=bazaar?BazaarAPI.INSTANCE.getProduct(item.id()):null;
+            double unit=ProfitLedger.sellPrice(npc==null?0:npc.doubleValue(),product==null?0:product.getSellPrice());
+            result.add(new Gain(item.id(),item.name(),item.styledName(),amount,unit*amount));
         }
-        result.sort(Comparator.comparingDouble((Gain gain)->itemValue(gain.id(),gain.count())).reversed());
-        return result;
-    }
-
-    private static double totalValue() {
-        double total=0;
-        for(Tracked item:configured) total+=itemValue(item.id(),session.getOrDefault(item.id(),0d));
-        return total;
-    }
-
-    private static double itemValue(String id,double count) {
-        Float unit=ItemData.INSTANCE.getNpcSellPrice(id);
-        return unit==null?0:Math.max(0,unit.doubleValue())*Math.max(0,count);
-    }
-
-    private static double hourly(double total,long elapsed) {
-        if(elapsed<=0) return 0;
-        return total*3_600_000d/elapsed;
+        result.sort(Comparator.comparingDouble(Gain::value).reversed());
+        return List.copyOf(result);
     }
 
     private static String money(double amount) {
         if(!Double.isFinite(amount)||amount<0) amount=0;
         if(amount>=1_000_000) return String.format(Locale.US,"%.1fm",amount/1_000_000d);
         if(amount>=1_000) return String.format(Locale.US,"%.1fk",amount/1_000d);
-        return NumberFormat.getIntegerInstance(Locale.US).format(Math.round(amount));
+        var number=NumberFormat.getNumberInstance(Locale.US);
+        number.setMaximumFractionDigits(2);
+        return number.format(amount);
     }
 
     private static String duration(long elapsed) {
@@ -284,7 +259,10 @@ final class ProfitTracker {
     }
 
     private static String formatCount(double amount) {
-        return NumberFormat.getIntegerInstance(Locale.US).format(Math.max(0,Math.round(amount)));
+        if(amount>0 && amount<.000001) return "<0.000001";
+        var number=NumberFormat.getNumberInstance(Locale.US);
+        number.setMaximumFractionDigits(6);
+        return number.format(amount);
     }
 
     private static String normalize(String id) {return id==null?"":id.trim().replace('-',':').toUpperCase(Locale.ROOT);}

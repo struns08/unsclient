@@ -43,9 +43,10 @@ public final class UnsScreen extends Screen {
     private boolean forceRedraw;
 
     // Input state.
-    private boolean searchFocus,selectAll,binding,autoBinding,freelookBinding,itemSearchBinding,zoomBinding,textEditing,textSelectAll,slayerLocationsExpanded;
+    private KeyMapping moduleBinding;
+    private boolean searchFocus,selectAll,binding,autoBinding,freelookBinding,itemSearchBinding,zoomBinding,textEditing,textSelectAll,slayerLocationsExpanded,routeExpanded;
     private String query="",bindNotice="",textDraft="",textEditingKey="";
-    private int textCursor,placeScroll,slayerConfigPage,dialog=-1;
+    private int textCursor,placeScroll,dialogPage,dialog=-1;
     private int partyEditor=-1;
     private static final int LOCATION_PAGE=6;
     private List<SlayerLocations.Place> places=List.of();
@@ -125,6 +126,11 @@ public final class UnsScreen extends Screen {
             case 57 -> CustomChat.enabled();
             case 58 -> CustomChat.globalFont();
             case 59 -> DungeonTools.enabled();
+            case 61 -> ProgrammableFarmer.enabled();
+            case 62 -> RedSandFarmer.enabled();
+            case 63 -> PictureInPicture.enabled();
+            case 64 -> Diana.enabled();
+            case 65 -> SlotSwapping.enabled();
             default -> UnsClient.STATS.extra(i-3);
         };
     }
@@ -171,7 +177,7 @@ public final class UnsScreen extends Screen {
             .append('|').append(ui.topHit()).append('|').append(revision).append('|').append(dialog)
             .append('|').append(binding).append(autoBinding).append(freelookBinding).append(bindNotice)
             .append('|').append(searchFocus).append(selectAll).append(textEditing).append(textSelectAll)
-            .append(textEditingKey).append(textDraft).append(textCursor).append('|').append(slayerConfigPage).append('|').append(slayerLocationsExpanded).append('|').append(placeScroll)
+            .append(textEditingKey).append(textDraft).append(textCursor).append('|').append(dialogPage).append('|').append(slayerLocationsExpanded).append('|').append(placeScroll)
             .append('|').append(UnsClient.STATS.seconds).append('|').append(ui.drag!=null)
             .append('|').append(SkillTracker.revision).append('|').append(skillPeriod)
             .append('|').append(chartIndex()).append('|').append(hudResetArmedUntil>System.nanoTime())
@@ -630,9 +636,9 @@ public final class UnsScreen extends Screen {
     private static final String[] MODULE_NAMES={
         "","Location tracker","Commissions Markers","Emissary Markers","Fetchur Solver",
         "Puzzler Solver","Commission HUD","Powder HUD","Crystal Hollows Minimap","Auto Clicker",
-        "Experimentation Solver","Block Breaking Particles","Ghost Outline","Health & Mana Bars",
+        "Experimentation Solver","Block Breaking Particles","Ghost Outline","Fancy Bars",
         "Item Rarity","Hide Player in Third Person","Ability Ready","Custom Glow","Freelook","Hide Player Fire","Slayer Assist","Rare Drop Alerts",
-        "Ability Cooldown HUD","Event Alerts","Forge Reminder","Fire Sale Alerts","","Fuel Notifications","Zealot Outline","Hide XP Balls","","Sack Notifications","Completed Commission","Sack Value","Party Assist","Copy Message","Metal Detector Solver","Item Search","Commission Highlight","Fishing Timer","Storage Preview","Treasure Chest Solver","Pet Display","Quick Fish","Grab Crafted Items from Sacks","Drill Lore Cleanup","HOTM Helper","Custom Profit Tracker","Crafting Helper","Secret Stuff","Forge Timer","Hide Enchant Descriptions","Player Glow","Zoom","Fullbright","Held Item Visuals","Custom Hotbar","Custom Chat","Custom Font","Dungeons","Custom Outline"
+        "Ability Cooldown HUD","Event Alerts","Forge Reminder","Fire Sale Alerts","","Fuel Notifications","Zealot Outline","Hide XP Balls","","Sack Notifications","Completed Commission","Sack Value","Party Assist","Copy Message","Metal Detector Solver","Item Search","Commission Highlight","Fishing Timer","Storage Preview","Treasure Chest Solver","Pet Display","Quick Fish","Grab Crafted Items from Sacks","Drill Lore Cleanup","HOTM Helper","Custom Profit Tracker","Crafting Helper","Secret Stuff","Forge Timer","Hide Enchant Descriptions","Player Glow","Zoom","Fullbright","Held Item Visuals","Custom Hotbar","Custom Chat","Custom Font","Dungeons","Custom Outline","Programmable Farmer","Red Sand/Mycelium Farmer","Picture in Picture","Diana","Slot Swapping"
     };
     private static final String[] MODULE_DESCRIPTIONS={
         "",
@@ -648,7 +654,7 @@ public final class UnsScreen extends Screen {
         "Highlights Chronomatron, Ultrasequencer and Superpairs solutions.",
         "Shows block destruction particles in SkyBlock when enabled.",
         "Outlines Ghosts in the Dwarven Mines. Walls hide the outline.",
-        "Displays health and mana bars above the hotbar.",
+        "Shows Health, Mana, Vitality, Speed and Defence around the hotbar.",
         "Colors items in inventory, Ender Chest and backpacks.",
         "Hides your character in third-person view.",
         "Announces when a mining ability becomes available, optionally using a drop card.",
@@ -682,7 +688,7 @@ public final class UnsScreen extends Screen {
         "Adds a clickable chat action after Supercrafting an item stored in your sacks.",
         "Condenses drill tooltip lore into installed tank, engine and upgrade module lines.",
         "Shows HOTM perk levels, total powder progress and upgrade costs in the menu.",
-        "Tracks selected items across sacks and inventory with NPC sell profit and session time.",
+        "Tracks selected drops, their sell value and profit per hour.",
         "Shows recipe ingredients and owned amounts beside your inventory.",
         "...",
         "Shows synced Forge items with icons and live completion timers.",
@@ -690,23 +696,28 @@ public final class UnsScreen extends Screen {
         "Outlines selected player usernames through walls with a configurable color.",
         "Hold C to zoom; scroll to adjust magnification and release to restore normal view.",
         "Brightens dark areas without changing your saved brightness setting.",
-        "Adjust first-person held-item size, hand position and swing animation speed.",
+        "Adjust held-item size, hand position, swing speed and animation cutoff.",
         "A translucent rounded hotbar with a smoothly moving selected-slot outline.",
         "Animated chat panel with configurable history and a hold-to-peek key.",
         "Apply the selected font to default Minecraft text.",
         "Terminal hints and Skyblocker room solvers, secrets, map, and Dungeon tools.",
-        "Outlines visible mobs by name or mob type. Walls hide the outline."
+        "Outlines visible mobs by name or mob type. Walls hide the outline.",
+        "Hold attack and alternate between two lanes when both X and Z stop changing.",
+        "Mine a looping route with a shovel and optional boosts.",
+        "F11 toggles a floating preview on Windows or X11.",
+        "Mythological creatures, Griffin burrows, nearest warp, party waypoints and profit.",
+        "Pair inventory, hotbar or armor slots. Shift-click to swap their items."
     };
     private static final String[] MODULE_ICONS={"clock","pin","flag","user","search","cube","hud","bolt","map","cursor",
-        "wand","sparkle","eye","bar","star","user","bell","target","eye","flame","sword","gem","clock","calendar","anvil","gem","bell","bolt","eye","eye","lock","bell","check","gem","user","layers","search","search","check","clock","cube","lock","star","fish","package","wrench","gem","bar","cube","star","anvil","layers","user","search","sparkle","wand","hud","bell","layers","map","target"};
+        "wand","sparkle","eye","bar","star","user","bell","target","eye","flame","sword","gem","clock","calendar","anvil","gem","bell","bolt","eye","eye","lock","bell","check","gem","user","layers","search","search","check","clock","cube","lock","star","fish","package","wrench","gem","bar","cube","star","anvil","layers","user","search","sparkle","wand","hud","bell","layers","map","target","keyboard","map","hud","target","layers"};
     // Card order follows how features are used together. IDs stay stable for saved settings.
     private static final int[][] MODULE_GROUPS={
         {37,40,33,48,34,35,1,42,39,54,11,49}, // General: storage, social, trackers, display
         {6,2,3,7,46,8},                     // Mining: commissions, progression, navigation
         {20,28},                             // Combat
-        {47,44,45,18,15,9,43},              // Utility: inventory, camera, input
+        {47,44,45,18,15,9,43,61,62,64,65},              // Utility: inventory, camera, input
         {4,5,36,41,10,59},                  // Solvers: mining tasks, experimentation, dungeons
-        {56,13,57,58,50,55,53,14,51,38,60,17,52,12,19,29}, // Visuals: HUD, view, items, highlights
+        {56,13,57,58,50,55,53,14,51,38,60,17,52,12,19,29,63}, // Visuals: HUD, view, items, highlights
         {32,16,22,27,24,21,31,23,25},       // Notifications: mining, drops, events
         {37}                                // Custom
     };
@@ -714,7 +725,7 @@ public final class UnsScreen extends Screen {
     private static final int[] GROUP_TINT={0xffa997ff,0xff53cbb7,0xffdf8067,0xfff4b663,0xffd18be4,0xff81a8d2,0xffa8bf79,0xffa997ff};
 
     private boolean hasConfig(int i) {
-        return i==2 || i==3 || i==4 || i==5 || i==6 || i==7 || i==8 || i==9 || i==10 || i==12 || i==13 || i==14 || i==15 || i==16 || i==17 || i==18 || i==20 || i==21 || i==22 || i==23 || i==24 || i==25 || i==27 || i==28 || i==31 || i==32 || i==33 || i==34 || i==37 || i==39 || i==41 || i==42 || i==43 || i==45 || i==46 || i==47 || i==48 || i==49 || i==50 || i==52 || i==53 || i==55 || i==56 || i==57 || i==58 || i==59 || i==60;
+        return i==2 || i==3 || i==4 || i==5 || i==6 || i==7 || i==8 || i==9 || i==10 || i==12 || i==13 || i==14 || i==15 || i==16 || i==17 || i==18 || i==20 || i==21 || i==22 || i==23 || i==24 || i==25 || i==27 || i==28 || i==31 || i==32 || i==33 || i==34 || i==37 || i==39 || i==41 || i==42 || i==43 || i==45 || i==46 || i==47 || i==48 || i==49 || i==50 || i==52 || i==53 || i==55 || i==56 || i==57 || i==58 || i==59 || i==60 || i==61 || i==62 || i==64 || i==65;
     }
     private float modules(float w,long now) {
         float gap=12,minCard=252;
@@ -760,7 +771,11 @@ public final class UnsScreen extends Screen {
         if(enabled>.01f) g.round(x+18,y,Math.round(30*enabled),2.4f,1.2f,tint);
         ui.iconTile(x+14,y+16,36,MODULE_ICONS[index],tint,on);
         boolean cfg=hasConfig(index);
-        ui.clipped(MODULE_NAMES[index],x+60,y+16+(36-15*Ui.LH)/2,w-60-14-(cfg?32:0),15,Ui.TEXT,true);
+        float titleW=w-60-14-(cfg?32:0);
+        if(index==62 && ui.width(MODULE_NAMES[index],15,true)>titleW) {
+            ui.text("Red Sand/Mycelium",x+60,y+15,13.5f,Ui.TEXT,true);
+            ui.text("Farmer",x+60,y+33,13.5f,Ui.TEXT,true);
+        } else ui.clipped(MODULE_NAMES[index],x+60,y+16+(36-15*Ui.LH)/2,titleW,15,Ui.TEXT,true);
         ui.wrap(MODULE_DESCRIPTIONS[index],x+16,y+60,w-32,12.5f,Ui.MUTED,16.5f,2);
         float fy=y+h-14-22;
         if(index==26) {
@@ -841,6 +856,21 @@ public final class UnsScreen extends Screen {
             case 59 -> {
                 UnsClient.STATS.setFlag("dungeons",!DungeonTools.enabled());
                 DungeonTools.apply();
+            }
+            case 61 -> ProgrammableFarmer.setEnabled(!ProgrammableFarmer.enabled());
+            case 62 -> {
+                UnsClient.STATS.setFlag("redSandFarmer",!RedSandFarmer.enabled());
+                if(RedSandFarmer.enabled()) RedSandFarmer.route.load();
+                else RedSandFarmer.stop();
+            }
+            case 65 -> UnsClient.STATS.setFlag("slotSwapping",!SlotSwapping.enabled());
+            case 64 -> {
+                UnsClient.STATS.setFlag("diana",!Diana.enabled());
+                if(!Diana.enabled()) Diana.reset(true);
+            }
+            case 63 -> {
+                UnsClient.STATS.setFlag("pictureInPicture",!PictureInPicture.enabled());
+                if(!PictureInPicture.enabled()) PictureInPicture.interrupt();
             }
             case 29 -> UnsClient.STATS.setFlag("hideXpBalls",!moduleEnabled(index));
             default -> UnsClient.STATS.toggleExtra(index-3);
@@ -963,7 +993,7 @@ public final class UnsScreen extends Screen {
     private List<Row> hudRows() {
         List<Row> rows=new ArrayList<>();
         rows.add(choicesRow("Default HUD design","Used by every HUD set to follow the default.",new String[]{"Minecraft Light","Minecraft Dark","Clear Glass"},
-            Math.max(0,UnsClient.STATS.option("hudDesign",1,4)-1),i->UnsClient.STATS.setOption("hudDesign",i+1)));
+            HudStyle.defaultDesign()-1,i->UnsClient.STATS.setOption("hudDesign",i+1)));
         rows.add(choicesRow("HUD font","In-game overlays.",new String[]{"Uns Client Font","Minecraft Font"},
             UnsClient.STATS.option("hudFont",1,2),i->UnsClient.STATS.setOption("hudFont",i)));
         rows.add(new Row(25,"The Client font may be a bit buggy!",(x,y,w,h)->{
@@ -1064,7 +1094,7 @@ public final class UnsScreen extends Screen {
             });
     }
     private Row colorRow(String label,String key,int fallback) {
-        String[] names={"Mint","Amber","Red","Violet","Cyan","Lime","White","Client theme","Pink"};
+        String[] names={"Mint","Amber","Red","Violet","Cyan","Lime","White","Follow default","Pink"};
         int n=VisualFeatures.PALETTE.length;
         int sel=UnsClient.STATS.option(key,fallback,n);
         return new Row(64,label+" color",(x,y,w,h)->{
@@ -1209,14 +1239,16 @@ public final class UnsScreen extends Screen {
     // =====================================================================================
     private void openDialog(int index) {
         partyEditor=-1;
+        routeExpanded=false;soundList=false;confirmTrackerReset=0;
+        if(index==62) RedSandFarmer.route.load();
         slayerLocationsExpanded=false;
         locationOffset=0;locationQuery="";
         if(index==47) {profitItemQuery="";profitItemOffset=0;cachedProfitItemChoices=List.of();}
-        dialog=index;dScroll=dTarget=0;slayerConfigPage=0;focusSearch(false);binding=false;
+        dialog=index;dScroll=dTarget=0;dialogPage=0;focusSearch(false);binding=false;
         ui.put("dialog",0);revision++;animationUntil=System.nanoTime()+300_000_000L;
     }
     private void closeDialog() {
-        endTextEdit();autoBinding=false;freelookBinding=false;itemSearchBinding=false;zoomBinding=false;dialog=-1;revision++;
+        endTextEdit();autoBinding=false;freelookBinding=false;itemSearchBinding=false;zoomBinding=false;moduleBinding=null;dialog=-1;revision++;
         animationUntil=System.nanoTime()+120_000_000L;
     }
     private int groupOf(int index) {
@@ -1230,7 +1262,7 @@ public final class UnsScreen extends Screen {
         g.overlay(((int)(0xc0*e)<<24)|0x04060e);
         List<Row> rows=dialogRows(dialog);
         float dw=Math.min(780,W-60),pad=24,gap=8,head=90,foot=72;
-        float tabs=dialog==20?54:0;
+        float tabs=dialog==20 || dialog==64?54:0;
         float contentH=0;
         for(Row r:rows) contentH+=r.h+gap;
         contentH=Math.max(0,contentH-gap);
@@ -1261,11 +1293,12 @@ public final class UnsScreen extends Screen {
         ui.hit(closeX,dy+27,34,34,this::closeDialog);
         g.fill(dx+1,dy+head-1,dw-2,1,Ui.BORDER);
         if(tabs>0) {
-            String[] names={"Tracking","Indicators","Timers & chat","Audio & rewards","Extras","Color","Locations"};
-            ui.segmented("slayerTabs",dx+pad,dy+head+10,34,names,slayerConfigPage,60,i->{
+            String[] names=dialog==64?new String[]{"General","Burrows","Warp","Sharing","Profit","Creatures","Trackers"}
+                :new String[]{"Tracking","Indicators","Timers & chat","Audio & rewards","Extras","Color","Locations"};
+            ui.segmented("dialogTabs"+dialog,dx+pad,dy+head+10,34,names,dialogPage,60,i->{
                 endTextEdit();
-                if(i==LOCATION_PAGE) places=SlayerLocations.catalog(minecraft);
-                slayerConfigPage=i;dScroll=dTarget=0;revision++;
+                if(dialog==20 && i==LOCATION_PAGE) places=SlayerLocations.catalog(minecraft);
+                moduleBinding=null;dialogPage=i;dScroll=dTarget=0;revision++;
             });
         }
         float ly=dy+head+tabs,lh=dh-head-tabs-foot;
@@ -1707,7 +1740,6 @@ public final class UnsScreen extends Screen {
         Set<String> selected=selectedProfitItems();
         if(!selected.add(id)) selected.remove(id);
         saveProfitItems(selected);
-        ProfitTracker.reset();
         revision++;
     }
 
@@ -1795,13 +1827,234 @@ public final class UnsScreen extends Screen {
             }
         });
     }
+    private Row farmerLaneRow(int lane) {
+        int keys=ProgrammableFarmer.keys(lane);
+        boolean valid=FarmRoute.hasDirection(keys);
+        return new Row(64,"Lane "+lane,(x,y,w,h)->{
+            String id=idPrefix+"farmerLane"+lane;
+            chrome(id,x,y,w,h,false);
+            ui.text("Lane "+lane,x+18,y+12,15,Ui.TEXT,true);
+            ui.clipped(valid?"Select all keys to hold together.":"Choose keys that move you.",
+                x+18,y+36,w-300,12.5f,valid?Ui.MUTED:Ui.WARN,false);
+            for(int i=0;i<4;i++) {
+                int bit=1<<i;
+                boolean selected=(keys&bit)!=0;
+                ui.button(id+i,x+w-250+i*60,y+14,52,36,String.valueOf("WASD".charAt(i)),
+                    selected?Ui.Kind.PRIMARY:Ui.Kind.SECONDARY,selected,act(()->ProgrammableFarmer.toggleKey(lane,bit)));
+            }
+        });
+    }
+    private Row moduleKeyRow(KeyMapping mapping,String label,String detail) {
+        boolean listening=moduleBinding==mapping;
+        String key=listening?"Press a key or mouse button":mapping.isUnbound()
+            ?"Not bound":mapping.getTranslatedKeyMessage().getString();
+        return keyRow(label,detail,key,listening,
+            ()->{moduleBinding=mapping;revision++;},()->setModuleKey(mapping,InputConstants.UNKNOWN));
+    }
+    private void redSandRows(List<Row> rows) {
+        rows.add(moduleKeyRow(UnsClient.redSandKey,"Start / stop","Start within 4 blocks of the route."));
+        rows.add(toggleRow("Drill ability","Use a drill from your hotbar when ready.",RedSandFarmer.drill(),
+            ()->UnsClient.STATS.setFlag("redSandDrill",!RedSandFarmer.drill())));
+        rows.add(toggleRow("Filet O' Fortune","Use a filet from your hotbar once per hour.",RedSandFarmer.filet(),
+            ()->UnsClient.STATS.setFlag("redSandFilet",!RedSandFarmer.filet())));
+        var route=RedSandFarmer.route;
+        rows.add(new Row(64,"Route",(x,y,w,h)->{
+            String id=idPrefix+"sandRoute";
+            chrome(id,x,y,w,h,true);
+            ui.text("Route",x+18,y+12,15,Ui.TEXT,true);
+            ui.clipped(route.waypointCount()+" waypoints · config/rsm_route.txt",x+18,y+36,w-160,12.5f,Ui.MUTED,false);
+            Runnable expand=()->{routeExpanded=!routeExpanded;revision++;};
+            ui.hit(x,y,w,h,expand);
+            ui.button(id+"expand",x+w-122,y+15,104,34,routeExpanded?"Collapse":"Expand",Ui.Kind.SECONDARY,routeExpanded,expand);
+        }));
+        if(!routeExpanded) return;
+        if(route.error()!=null) {
+            rows.add(actionRow("Route unavailable",route.error(),"Reload",false,route::load));
+            return;
+        }
+        rows.add(actionRow("Add waypoint","Stand at the next point. A loop needs at least 4 points.","Add here",true,()->{
+            var p=minecraft.player;
+            if(p!=null) route.add(p.getX(),p.getZ(),p.getY());
+        }));
+        for(int i=0;i<route.waypointCount();i++) {
+            int index=i;
+            var p=route.point(i);
+            String coords=Double.isNaN(p.y())?String.format(Locale.ROOT,"X %.2f   Z %.2f",p.x(),p.z())
+                :String.format(Locale.ROOT,"X %.2f   Y %.2f   Z %.2f",p.x(),p.y(),p.z());
+            rows.add(new Row(48,"Waypoint "+(i+1),(x,y,w,h)->{
+                String id=idPrefix+"sandPoint"+index;
+                chrome(id,x,y,w,h,false);
+                ui.text("#"+(index+1),x+18,y+14,14,Ui.TEXT,true);
+                ui.clipped(coords,x+70,y+15,w-200,13,Ui.MUTED,false);
+                ui.button(id+"remove",x+w-122,y+9,104,30,"Remove",Ui.Kind.SECONDARY,false,act(()->route.remove(index)));
+            }));
+        }
+    }
+    private void farmerRows(List<Row> rows) {
+        rows.add(moduleKeyRow(UnsClient.farmerKey,"Start / pause","Press again to resume the saved lane."));
+        rows.add(farmerLaneRow(1));
+        rows.add(farmerLaneRow(2));
+        rows.add(choicesRow("Resume on","Saved automatically after each turn.",new String[]{"Lane 1","Lane 2"},
+            ProgrammableFarmer.savedLane()-1,choice->ProgrammableFarmer.setLane(choice+1)));
+        var end=ProgrammableFarmer.farmEnd();
+        rows.add(actionRow("Farm end",end==null?"Stand on the last block of your farm.":"Saved block · "+end.toShortString(),
+            "Set here",true,()->ProgrammableFarmer.markEnd(minecraft)));
+        rows.add(noteRow("Timing and pauses","Starts, turns and warps take 0.5–1.5 s. Menus pause the farmer.",
+            "Farm end resets to lane 1. Press your key to resume after /warp garden."));
+    }
+    private Row dianaToggle(String key,boolean fallback,String label,String detail) {
+        boolean value=Diana.flag(key,fallback);
+        return toggleRow(label,detail,value,()->UnsClient.STATS.setFlag("diana."+key,!value));
+    }
+    private Row dianaSlider(String key,String label,String detail,int initial,int min,int max) {
+        return stepSlider("diana."+key,label,detail,initial-min,max-min+1,i->String.format(Locale.ROOT,"%,d",i+min));
+    }
+    private Row dianaChoice(String key,String label,String detail,int initial,String... choices) {
+        return choicesRow(label,detail,choices,Diana.option(key,initial,choices.length),i->UnsClient.STATS.setOption("diana."+key,i));
+    }
+    private Row dianaEditor() {
+        return actionRow("Position and size","Move and resize the warp and tracker panels.","Open HUD editor",false,this::openHudEditor);
+    }
+    private boolean soundList;
+    private int soundOffset;
+    private long confirmTrackerReset;
+    private String resetKind="";
+    private void dianaRows(List<Row> rows) {
+        switch(dialogPage) {
+            case 0 -> {
+                rows.add(noteRow("Mythological Ritual","Keep a Diana spade in your hotbar in the Hub.","Ancestral, Archaic and Deific Spades are supported."));
+                rows.add(dianaToggle("highlight",true,"Highlight Rare Diana Mobs","Highlight Sphinx, Minos Inquisitor, Manticore and King Minos."));
+                rows.add(colorRow("Rare Diana Mob Highlight","diana.highlightColor",4));
+                rows.add(dianaToggle("pet",true,"Griffin Pet Warning","Warn when you hold a spade without a Griffin equipped."));
+                rows.add(dianaToggle("mute",true,"Mute Bugged Spade Sounds","Suppress the stray low-pitched music from the spade."));
+                rows.add(dianaEditor());
+            }
+            case 1 -> {
+                rows.add(dianaToggle("guess",false,"Guess Next Burrow","Use the spade particle trail to predict the next location."));
+                rows.add(dianaSlider("beacon","Beacon Distance","Minimum distance in blocks. Set to -1 to disable beacons.",10,-1,400));
+                rows.add(stepSlider("diana.scale","Text Scale","Waypoint label size.",90,241,i->(i+10)+"%"));
+                rows.add(dianaToggle("multi",true,"Multi Guesses","Keep previous guesses when aiming at a new location."));
+                rows.add(dianaToggle("nearby",false,"Nearby Detection","Identify Start, Mob and Treasure burrows from nearby particles."));
+                rows.add(dianaToggle("line",true,"Line To Next","Draw a line to the nearest burrow or shared mob."));
+                rows.add(dianaToggle("arrow",true,"Guess From Arrow","Use the arrow at a freshly dug burrow."));
+                rows.add(dianaToggle("warnFail",true,"Warn On Failure","Show Use Spade if the arrow has no valid target."));
+                rows.add(dianaToggle("warnChain",true,"Warn On Chain Complete","Show Use Spade if no burrow is within 90 blocks."));
+                rows.add(dianaToggle("sub",false,"Render SubGuesses","Link equally likely blocks in grey."));
+                rows.add(dianaToggle("clear",false,"Clear On World Change","Discard old guesses when changing worlds."));
+                for(var k:DianaBurrows.Kind.values()) rows.add(colorRow(k.label+" Color","diana."+k.key,k.tint));
+                rows.add(dianaChoice("block","Waypoints Filled","Burrow marker style.",0,"Full Block","Block Outline"));
+                rows.add(dianaSlider("outline","Outline Width","Line width when using Block Outline.",1,1,10));
+            }
+            case 2 -> {
+                rows.add(dianaToggle("warp",false,"Nearest Warp","Suggest a faster Hub warp for the current target."));
+                rows.add(moduleKeyRow(UnsClient.dianaWarpKey,"Warp Key","Press to use the suggested warp."));
+                rows.add(dianaSlider("difference","Warp Distance","Minimum number of blocks saved by warping.",10,0,200));
+                rows.add(dianaEditor());
+                rows.add(noteRow("Ignored Warps","Enabled entries are skipped when selecting a warp.","Taylor is ignored by default."));
+                for(var warp:DianaRules.WARPS) rows.add(dianaToggle("ignore."+warp.command(),warp.command().equals("taylor"),
+                    warp.name(),"/warp "+warp.command()));
+            }
+            case 3 -> {
+                rows.add(dianaToggle("sharing",false,"Rare Diana Mob Waypoint Sharing","Share coordinates in party chat and show party waypoints."));
+                rows.add(dianaToggle("focus",false,"Focus","Hide burrow markers while party waypoints are active."));
+                rows.add(dianaToggle("instant",true,"Instant Share","Automatically post your rare mob coordinates in party chat."));
+                rows.add(moduleKeyRow(UnsClient.dianaShareKey,"Share Key","Manually share your most recent living rare mob."));
+                rows.add(dianaToggle("despawn",true,"Show Despawn Time","Count down from 75 seconds on shared markers."));
+                rows.add(dianaToggle("global",false,"Read Global Chat","Also accept rare mob coordinates from public chat."));
+                for(String mob:DianaRules.RARE) rows.add(dianaToggle("share."+mob,true,"Share "+mob,"Allow sending this mob's location."));
+                for(String mob:DianaRules.RARE) rows.add(dianaToggle("receive."+mob,true,"Receive "+mob,"Show this mob's shared waypoints."));
+                rows.add(textListRow("diana.sound","Notification Sound","Minecraft sound ID.",Diana.DEFAULT_SOUND,"Example  entity.experience_orb.pickup"));
+                rows.add(stepSlider("diana.pitch","Pitch","Rare mob notification sound.",5,16,i->String.format(Locale.ROOT,"%.1f",.5f+i*.1f)));
+                rows.add(actionRow("Test Sound","Preview the selected notification.","Play",false,Diana::playSound));
+                rows.add(actionRow("List of Sounds","Browse sounds available in this client.",soundList?"Close list":"Browse",false,()->{
+                    soundList=!soundList;soundOffset=0;
+                }));
+                if(soundList) soundPicker(rows);
+                rows.add(actionRow("Clear shared waypoints","Remove current party markers.","Clear",false,Diana::clearShared));
+            }
+            case 4,5 -> {
+                boolean items=dialogPage==4;
+                String kind=items?"profit":"mobs";
+                rows.add(dianaToggle(kind,false,items?"Diana Profit Tracker":"Mythological Creature Tracker",
+                    items?"Track drops, dug coins and profit per burrow.":"Count creatures dug up during the ritual."));
+                if(!items) {
+                    rows.add(dianaToggle("percent",false,"Show Percentage","Show how frequently each creature spawned."));
+                    rows.add(dianaToggle("hideChat",false,"Hide Chat","Hide creature dig messages after counting them."));
+                    rows.add(dianaToggle("blackHole",false,"Black Hole Title","Warn for Cretan Bull, Harpy and Minotaur."));
+                }
+                rows.add(dianaEditor());
+                rows.add(dianaToggle(kind+".universal",false,"Use Universal Settings","Use the common settings from the Trackers tab."));
+                rows.add(actionRow("Sync Settings","Copy the universal values into this tracker.","Copy settings",false,()->UnsClient.STATS.syncDianaTracker(kind)));
+                rows.add(actionRow("Universal Settings","Configure the shared defaults for both trackers.","Trackers",false,()->{
+                    endTextEdit();dialogPage=6;dScroll=dTarget=0;
+                }));
+                if(!Diana.flag(kind+".universal",false)) trackerRows(rows,kind+".",items);
+                String prefix=DianaTracker.settings(kind);
+                if(Diana.option(prefix+"mode",2,3)==2)
+                    rows.add(dianaToggle(kind+".session",true,"Show This Session","Turn off to show totals for this profile."));
+                if(Diana.flag(prefix+"search",false))
+                    rows.add(textListRow("diana."+kind+".query","Tracker Search","Filter visible entries.","",items?"Example  Feather":"Example  Minos"));
+                rows.add(actionRow("Reset tracker","Clear session and profile totals for this tracker.",confirmTrackerReset>System.currentTimeMillis() && kind.equals(resetKind)?"Confirm reset":"Reset",false,()->{
+                    long now=System.currentTimeMillis();
+                    if(confirmTrackerReset>now && kind.equals(resetKind)) {DianaTracker.clear(kind);confirmTrackerReset=0;}
+                    else {confirmTrackerReset=now+4000;resetKind=kind;}
+                }));
+            }
+            case 6 -> {
+                rows.add(noteRow("Universal Settings","Shared defaults for both Diana trackers.","Enable Use Universal Settings in Profit or Creatures to follow changes."));
+                trackerRows(rows,"universal.",true);
+            }
+        }
+    }
+    private void trackerRows(List<Row> rows,String p,boolean items) {
+        rows.add(dianaChoice(p+"mode","Default Display Mode","Which counts to show.",2,"Total","This Session","Remember Last"));
+        rows.add(dianaToggle(p+"uptime",true,"Show Uptime","Show active tracking time."));
+        rows.add(dianaToggle(p+"onlySession",true,"Only Show Session Uptime","Hide uptime in Total mode."));
+        rows.add(stepSlider("diana."+p+"afk","AFK Timeout","Pause the timer after inactivity.",3,60,i->(15*(1+i))+" s"));
+        rows.add(dianaToggle(p+"search",false,"Tracker Search","Enable the search field in this tracker's settings."));
+        if(!items) return;
+        rows.add(dianaChoice(p+"source","Change Price Source","Value tracked drops.",0,"BZ Instant Buy","BZ Instant Sell","NPC Sell"));
+        rows.add(dianaToggle(p+"recent",true,"Recent Drops","Highlight new drops in green."));
+        rows.add(dianaToggle(p+"exclude",false,"Exclude Hidden","Only include visible items in the profit total."));
+        rows.add(dianaToggle(p+"table",true,"Show as Table","Align item columns."));
+        rows.add(dianaSlider(p+"limit","Items Shown","Maximum number of item lines.",10,3,30));
+        rows.add(dianaToggle(p+"hourly",true,"Show Profit Per Hour","Use active tracking time to estimate hourly profit."));
+        rows.add(dianaToggle(p+"hideValue",true,"Hide with Item Value","Hide profit when the sack value panel is visible."));
+        rows.add(dianaToggle(p+"inventory",false,"Hide outside Inventory","Only show profit in inventory screens."));
+        rows.add(dianaToggle(p+"chat",true,"Price in Chat","Print the value of expensive drops."));
+        rows.add(dianaSlider(p+"minChat","Minimum Price","Minimum value for chat in coins.",5000000,1,20000000));
+        rows.add(dianaToggle(p+"title",true,"Title Warning","Show expensive drops as a title."));
+        rows.add(dianaSlider(p+"minTitle","Title Price","Minimum value for a title in coins.",5000000,1,50000000));
+        rows.add(textListRow("diana."+p+"order","Text Order","Columns in order.","amount,name,price","Available  icon, amount, name, price"));
+    }
+    private void soundPicker(List<Row> rows) {
+        rows.add(textListRow("diana.soundFilter","Filter sounds","Search by name.","","Example  pling"));
+        String query=UnsClient.STATS.textOption("diana.soundFilter","").toLowerCase(Locale.ROOT);
+        var sounds=net.minecraft.core.registries.BuiltInRegistries.SOUND_EVENT.keySet().stream()
+            .map(Object::toString).filter(id->id.contains(query)).sorted().toList();
+        int pages=Math.max(1,(sounds.size()+7)/8);
+        soundOffset=Math.min(soundOffset,pages-1);
+        rows.add(stepperRow("Sounds",sounds.size()+" results",(soundOffset+1)+" / "+pages,
+            ()->soundOffset=Math.max(0,soundOffset-1),()->soundOffset=Math.min(pages-1,soundOffset+1),null));
+        for(String id:sounds.stream().skip(soundOffset*8L).limit(8).toList())
+            rows.add(actionRow(id,"Set as notification sound.","Select",false,()->UnsClient.STATS.setTextOption("diana.sound",id)));
+    }
+    private static final Set<Integer> HUD_DESIGN_MODULES=Set.of(4,5,6,7,8,13,16,20,21,22,23,25,27,32,33,37,39,42,43,47,48,50,64);
     private List<Row> dialogRows(int index) {
         List<Row> rows=new ArrayList<>();
-        if(Set.of(4,5,6,7,8,13,16,20,21,22,23,25,27,32,33,39,42,43,47,48,50).contains(index))
-            rows.add(choicesRow("HUD design","Panel design; background-off settings still apply.",
+        if(HUD_DESIGN_MODULES.contains(index) && (index!=64 || dialogPage==0))
+            rows.add(choicesRow(index==37?"Terminal style":"HUD design","Follow default uses the global HUD design.",
                 new String[]{"Follow default","Minecraft Light","Minecraft Dark","Clear Glass"},
-                Math.max(0,UnsClient.STATS.option("hudDesign."+index,0,5)-1),i->UnsClient.STATS.setOption("hudDesign."+index,i==0?0:i+1)));
+                HudStyle.choiceFor(index),i->HudStyle.setChoice(index,i)));
         switch(index) {
+            case 65 -> {
+                rows.add(moduleKeyRow(UnsClient.slotSwapKey,"Pair / unpair slots","Press over two slots to link them. Press again on either to unlink."));
+                rows.add(noteRow("Shift-click to swap","Hover a linked slot to see both ends of the pair.",
+                    "Only your inventory, hotbar and armor slots can be linked."));
+            }
+            case 64 -> dianaRows(rows);
+            case 61 -> farmerRows(rows);
+            case 62 -> redSandRows(rows);
             case 59 -> {
                 rows.add(dungeonOption(DungeonTools.TERMINALS,"Show the next clicks in Floor 7 terminals."));
                 if (DungeonTools.hasProvider()) {
@@ -1864,10 +2117,14 @@ public final class UnsScreen extends Screen {
                 int speed=HeldItemVisuals.swingSpeed(), minimum=HeldItemVisuals.MIN_SWING_SPEED;
                 rows.add(sliderRow("Swing speed","Timing of the first-person swing animation.",speed+"%",(speed-minimum)/(300f-minimum),
                     value->UnsClient.STATS.setOption("heldItemSwingSpeed",minimum+Math.round(value*(300-minimum)))));
-                rows.add(actionRow("Reset held items","Restore normal size, positions and swing speed.","Reset",false,()->{
+                int cutoff=HeldItemVisuals.animationCutoff();
+                rows.add(sliderRow("Animation cutoff","Restart repeated swings at this point. 100% plays the full swing.",cutoff+"%",(cutoff-1)/99f,
+                    value->UnsClient.STATS.setOption("heldItemAnimationCutoff",1+Math.round(value*99))));
+                rows.add(actionRow("Reset held items","Restore size, positions, swing speed and animation cutoff.","Reset",false,()->{
                     for(String hand:new String[]{"Main","Off"}) for(String setting:new String[]{"Size","X","Y","Z"})
                         UnsClient.STATS.setOption("heldItem"+hand+setting,100);
                     UnsClient.STATS.setOption("heldItemSwingSpeed",100);
+                    UnsClient.STATS.setOption("heldItemAnimationCutoff",100);
                 }));
             }
             case 53 -> {
@@ -1907,12 +2164,9 @@ public final class UnsScreen extends Screen {
                     t->UnsClient.STATS.setOption("secretStuffVolume",Math.round(t*500))));
             }
             case 48 -> {
-                rows.add(choicesRow("Checklist layout","Choose ingredient cards or a small checklist with colored item names.",
+                rows.add(choicesRow("Checklist layout","Show progress bars or fit more ingredients in a compact list.",
                     new String[]{"Minecraft cards","Compact checklist"},UnsClient.STATS.option("craftHelperLayout",0,2),
                     i->UnsClient.STATS.setOption("craftHelperLayout",i)));
-                boolean icons=UnsClient.STATS.flag("craftHelperIcons",true);
-                rows.add(toggleRow("Item icons","Turn off for plain text ingredient names.",icons,
-                    ()->UnsClient.STATS.setFlag("craftHelperIcons",!icons)));
                 rows.add(textListRow("craftHelperItem","Target item","Hypixel name or item ID.","","Example: Titanium Drill DR-X455"));
                 rows.add(textListRow("craftHelperAmount","Quantity","Number of crafts to track.","1","Example: 1, 16, or 64 (without commas)"));
                 rows.add(actionRow("Choose recipe","Open an item recipe and click Track.","Open recipes",true,
@@ -1954,6 +2208,9 @@ public final class UnsScreen extends Screen {
             }
             case 47 -> {
                 rows.add(profitItemPicker());
+                boolean bazaar=UnsClient.STATS.flag("profitTrackerBazaar",true);
+                rows.add(toggleRow("Compare Bazaar prices","Use the higher of instant sell and NPC prices. Turn off for NPC only.",bazaar,
+                    ()->UnsClient.STATS.setFlag("profitTrackerBazaar",!bazaar)));
                 boolean background=UnsClient.STATS.flag("profitTrackerBackground",true);
                 rows.add(toggleRow("HUD background","Show the normal panel border and background.",background,
                     ()->UnsClient.STATS.setFlag("profitTrackerBackground",!background)));
@@ -2002,8 +2259,6 @@ public final class UnsScreen extends Screen {
                 boolean doubleClickOpen=UnsClient.STATS.flag("itemSearchDoubleClickOpen",true);
                 rows.add(toggleRow("Double-click to open largest location","Open the accessible location holding the most of the selected item.",
                     doubleClickOpen,()->UnsClient.STATS.setFlag("itemSearchDoubleClickOpen",!doubleClickOpen)));
-                rows.add(choicesRow("Terminal style","Choose the appearance of /uns items.",new String[]{"Minecraft Light","Minecraft Dark","Clear Glass"},
-                    UnsClient.STATS.option("itemTerminalDesign",0,3),i->UnsClient.STATS.setOption("itemTerminalDesign",i)));
                 rows.add(actionRow("Search items","Find items in your synced storage.","Open search",true,()->{
                     if(SkyblockContext.onSkyblock(minecraft)) minecraft.gui.setScreen(new ItemSearchScreen(this));
                 }));
@@ -2080,8 +2335,7 @@ public final class UnsScreen extends Screen {
                     ()->UnsClient.STATS.setFlag("blockWrong",!block)));
             }
             case 13 -> {
-                rows.add(colorRow("Health color","healthColor",2));
-                rows.add(colorRow("Mana color","manaColor",4));
+                for(var bar:VisualFeatures.BARS) rows.add(colorRow(bar.label+" color",bar.key,bar.defaultColor));
                 rows.add(actionRow("Position and size","Move and resize each bar in the HUD editor.","Open HUD editor",false,this::openHudEditor));
             }
             case 14 -> rows.add(stepSlider("raritySize","Highlight size","Size of the rarity background behind each item.",
@@ -2144,15 +2398,15 @@ public final class UnsScreen extends Screen {
                     "The camera passes through blocks. Scroll to adjust the distance."));
             }
             case 20 -> {
-                if(slayerConfigPage==LOCATION_PAGE) {
+                if(dialogPage==LOCATION_PAGE) {
                     boolean filter=UnsClient.STATS.flag("slayer.locationFilter",false);
                     rows.add(toggleRow("Only selected locations",filter?"Checked islands include every area on that island.":
                         "Active everywhere. Checking a location turns this filter on.",filter,
                         ()->UnsClient.STATS.setFlag("slayer.locationFilter",!filter)));
                     rows.add(locationDropdown());
-                } else if(slayerConfigPage<5) {
-                    for(String[] t:SLAYER_PAGES[slayerConfigPage]) rows.add(slayerToggle(t[0],t[1],t[2]));
-                    if(slayerConfigPage==4) rows.add(choicesRow("Healing threshold","Health in hearts.",
+                } else if(dialogPage<5) {
+                    for(String[] t:SLAYER_PAGES[dialogPage]) rows.add(slayerToggle(t[0],t[1],t[2]));
+                    if(dialogPage==4) rows.add(choicesRow("Healing threshold","Health in hearts.",
                         new String[]{"1","2","3","4","5","6","7","8","9","10"},
                         UnsClient.STATS.option("slayerHealThreshold",3,10),i->UnsClient.STATS.setOption("slayerHealThreshold",i)));
                 } else rows.add(colorRow("Slayer highlight color","slayerColor",7));
@@ -2213,7 +2467,7 @@ public final class UnsScreen extends Screen {
                     ()->UnsClient.STATS.setFlag("forgeReminderCards",!cards)));
                 rows.add(choicesRow("Notification duration","How long each card stays before sliding away.",new String[]{"3 seconds","4 seconds","5 seconds","6 seconds"},
                     UnsClient.STATS.option("forgeCardDuration",1,4),i->UnsClient.STATS.setOption("forgeCardDuration",i)));
-                rows.add(choicesRow("Notification style","Client design follows your main HUD design setting.",new String[]{"Client design","LEGIT","Minecraft Light","Minecraft Dark","Clear Glass"},
+                rows.add(choicesRow("Notification style","Follow default uses the global HUD design.",new String[]{"Follow default","LEGIT","Minecraft Light","Minecraft Dark","Clear Glass"},
                     UnsClient.STATS.option("forgeCardDesign",0,5),i->UnsClient.STATS.setOption("forgeCardDesign",i)));
                 boolean motion=UnsClient.STATS.flag("forgeCardAnimation",true);
                 rows.add(toggleRow("Slide animation","Slide in from the right, then slide back out.",motion,
@@ -2301,7 +2555,24 @@ public final class UnsScreen extends Screen {
             value->UnsClient.STATS.setOption(key,Math.round(value*steps)));
     }
     private void resetConfig(int index) {
+        if(HUD_DESIGN_MODULES.contains(index)) HudStyle.setChoice(index,0);
         switch(index) {
+            case 65 -> setModuleKey(UnsClient.slotSwapKey,InputConstants.UNKNOWN);
+            case 64 -> {
+                UnsClient.STATS.resetDianaOptions();
+                setModuleKey(UnsClient.dianaWarpKey,InputConstants.UNKNOWN);
+                setModuleKey(UnsClient.dianaShareKey,UnsClient.dianaShareKey.getDefaultKey());
+                Diana.reset(true);
+            }
+            case 62 -> {
+                UnsClient.STATS.setFlag("redSandDrill",false);
+                UnsClient.STATS.setFlag("redSandFilet",false);
+                setModuleKey(UnsClient.redSandKey,InputConstants.UNKNOWN);
+            }
+            case 61 -> {
+                ProgrammableFarmer.reset();
+                setModuleKey(UnsClient.farmerKey,InputConstants.UNKNOWN);
+            }
             case 37 -> {
                 for(var source:ItemSearchData.Source.values()) UnsClient.STATS.setFlag("itemSearch."+source.name(),true);
                 setItemSearchKey(InputConstants.UNKNOWN);
@@ -2328,7 +2599,9 @@ public final class UnsScreen extends Screen {
             case 7 -> UnsClient.STATS.setOption("powderHudColor",7);
             case 9 -> UnsClient.STATS.setClickRate(10);
             case 10 -> UnsClient.STATS.setFlag("blockWrong",true);
-            case 13 -> {UnsClient.STATS.setOption("healthColor",2);UnsClient.STATS.setOption("manaColor",4);}
+            case 13 -> {
+                for(var bar:VisualFeatures.BARS) UnsClient.STATS.setOption(bar.key,bar.defaultColor);
+            }
             case 14 -> UnsClient.STATS.setOption("raritySize",2);
             case 15 -> {
                 UnsClient.STATS.setFlag("thirdPersonItem",false);
@@ -2391,6 +2664,7 @@ public final class UnsScreen extends Screen {
                 endTextEdit();
                 UnsClient.STATS.setTextOption("profitTrackerItems","ENCHANTED_MITHRIL");
                 UnsClient.STATS.setFlag("profitTrackerBackground",true);
+                UnsClient.STATS.setFlag("profitTrackerBazaar",true);
                 ProfitTracker.reset();
             }
             case 31 -> {
@@ -2447,6 +2721,9 @@ public final class UnsScreen extends Screen {
     private void setAutoKey(InputConstants.Key key) {
         UnsClient.autoClickKey.setKey(key);KeyMapping.resetMapping();minecraft.options.save();autoBinding=false;revision++;
     }
+    private void setModuleKey(KeyMapping mapping,InputConstants.Key key) {
+        mapping.setKey(key);KeyMapping.resetMapping();minecraft.options.save();moduleBinding=null;revision++;
+    }
     private void setItemSearchKey(InputConstants.Key key) {
         UnsClient.itemSearchKey.setKey(key);KeyMapping.resetMapping();minecraft.options.save();itemSearchBinding=false;revision++;
     }
@@ -2501,6 +2778,7 @@ public final class UnsScreen extends Screen {
     // Input
     // =====================================================================================
     @Override public boolean mouseClicked(MouseButtonEvent event,boolean doubleClick) {
+        if(moduleBinding!=null) {setModuleKey(moduleBinding,InputConstants.Type.MOUSE.getOrCreate(event.button()));return true;}
         if(itemSearchBinding) {setItemSearchKey(InputConstants.Type.MOUSE.getOrCreate(event.button()));return true;}
         if(freelookBinding) {setFreelookKey(InputConstants.Type.MOUSE.getOrCreate(event.button()));return true;}
         if(zoomBinding) {setZoomKey(InputConstants.Type.MOUSE.getOrCreate(event.button()));return true;}
@@ -2533,7 +2811,7 @@ public final class UnsScreen extends Screen {
         return super.mouseReleased(event);
     }
     @Override public boolean mouseScrolled(double x,double y,double horizontal,double vertical) {
-        if(dialog==20 && slayerConfigPage==LOCATION_PAGE && slayerLocationsExpanded && vertical!=0) {
+        if(dialog==20 && dialogPage==LOCATION_PAGE && slayerLocationsExpanded && vertical!=0) {
             locationOffset=Math.clamp(locationOffset+(vertical>0?-4:4),0,locationMax);
             revision++;
             return true;
@@ -2549,6 +2827,15 @@ public final class UnsScreen extends Screen {
         return true;
     }
     @Override public boolean keyPressed(KeyEvent event) {
+        if(moduleBinding!=null) {
+            if(event.key()==InputConstants.KEY_ESCAPE) moduleBinding=null;
+            else {
+                var key=event.key()==InputConstants.KEY_BACKSPACE || event.key()==InputConstants.KEY_DELETE
+                    ?InputConstants.UNKNOWN:InputConstants.getKey(event);
+                if(key==InputConstants.UNKNOWN || !minecraft.options.keyFullscreen.matches(key)) setModuleKey(moduleBinding,key);
+            }
+            revision++;return true;
+        }
         if(zoomBinding) {
             if(event.key()==InputConstants.KEY_ESCAPE) zoomBinding=false;
             else {

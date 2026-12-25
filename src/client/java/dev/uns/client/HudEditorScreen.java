@@ -10,7 +10,8 @@ import java.util.Arrays;
 /** Drag previews in the same GUI coordinate space used by the live HUD. */
 final class HudEditorScreen extends Screen {
     private static final float BAR_W=860,BAR_H=76;
-    private static final String[] NAMES={"Commissions","Powder","Minimap","Health bar","Mana bar","Ability cooldowns","Notification cards","Slayer HUD","Slayer boss health","Sack Value","Drill fuel","Fishing timer","Pet Display","Custom Profit Tracker","Quick Fish","Crafting Helper","Event notifications","Forge Timer"};
+    private static final String[] NAMES={"Commissions","Powder","Minimap","Health bar","Mana bar","Ability cooldowns","Notification cards","Slayer HUD","Slayer boss health","Sack Value","Drill fuel","Fishing timer","Pet Display","Custom Profit Tracker","Quick Fish","Crafting Helper","Event notifications","Forge Timer","Vitality bar","Speed bar","Defence bar","Diana warp","Diana Profit Tracker","Mythological Creature Tracker"};
+    static int slotCount() {return NAMES.length;}
     private static final int SACK=9;
     private static final String[] TABS={"Game HUD","Inventory HUD"};
     private boolean editingSack;
@@ -35,6 +36,7 @@ final class HudEditorScreen extends Screen {
 
     private static int handleSize(int i) { return i>=3?6:12; }
     private HudLayout.Bounds boundsFor(int i) {
+        if(i>=21) return DianaTracker.bounds(i,width,height);
         if(i==17) return ForgeTimerHud.bounds(width,height);
         if(i==16) return NotificationHud.eventBounds(width,height);
         if(i==5) return HudLayout.bounds(i,width,height,AbilityCooldownHud.WIDTH,AbilityCooldownHud.previewHeight());
@@ -48,7 +50,7 @@ final class HudEditorScreen extends Screen {
         if(i==13) return ProfitTracker.bounds(width,height);
         if(i==14) return QuickFish.bounds(width,height);
         if(i==15) return CraftHelper.bounds(width,height);
-        if(i>=3) return HudLayout.bounds(i,width,height,91,15);
+        if(i>=3) return VisualFeatures.status(i).bounds(width,height);
         var panel=MiningFeatures.previewPanel(i);
         return HudLayout.bounds(i,width,height,panel.width(),panel.height());
     }
@@ -91,7 +93,8 @@ final class HudEditorScreen extends Screen {
             else if(i==15) CraftHelper.renderPreview(g,b);
             else if(i==16) NotificationHud.renderEventPreview(g,b);
             else if(i==17) ForgeTimerHud.renderPreview(g,b);
-            else if(i>=3) VisualFeatures.drawStatus(g,b,i,true);
+            else if(i>=21) DianaTracker.draw(g,b,i,true,null);
+            else if(i>=3) VisualFeatures.drawStatus(g,b,VisualFeatures.status(i),true);
             else MiningFeatures.previewPanel(i).drawAt(g,b);
             int line=active?0xff000000|(accent&0xffffff):pick?0xaa000000|(accent&0xffffff):0x44ffffff;
             int t=active?2:1;
@@ -127,7 +130,7 @@ final class HudEditorScreen extends Screen {
             case 0 -> stats.extra(3);
             case 1 -> stats.extra(4);
             case 2 -> stats.extra(5);
-            case 3,4 -> stats.flag("bars",false);
+            case 3,4,18,19,20 -> stats.flag("bars",false);
             case 5 -> stats.flag("abilityCooldownHud",false);
             case 6 -> stats.flag("dropAlerts",false) && stats.flag("dropCard",true);
             case 7 -> stats.flag("slayer",false) && stats.flag("slayer.hud",true);
@@ -141,6 +144,7 @@ final class HudEditorScreen extends Screen {
             case 15 -> CraftHelper.enabled();
             case 16 -> stats.flag("eventAlerts",false);
             case 17 -> stats.flag("forgeTimerHud",false);
+            case 21,22,23 -> DianaTracker.enabled(index);
             default -> false;
         };
     }

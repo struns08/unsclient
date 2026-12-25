@@ -14,6 +14,19 @@ final class StatusUpdates {
         VisualFeatures.manaUpdate(event.getCurrent(),event.getMax());
     }
     @Subscription
+    private void vitality(tech.thatgravyboat.skyblockapi.api.events.info.VitalityActionBarWidgetChangeEvent event) {
+        VisualFeatures.vitalityUpdate(event.getCurrent(),event.getMax());
+    }
+    @Subscription
+    private void defence(tech.thatgravyboat.skyblockapi.api.events.info.DefenseActionBarWidgetChangeEvent event) {
+        VisualFeatures.defenceUpdate(event.getCurrent());
+    }
+    @Subscription
+    private void sacks(tech.thatgravyboat.skyblockapi.api.events.hypixel.SacksChangeEvent event) {
+        ProfitTracker.sacks(event);
+        DianaTracker.sacks(event);
+    }
+    @Subscription
     private void petWidget(TabWidgetChangeEvent event) {
         PetDisplay.widgetUpdate(event);
     }

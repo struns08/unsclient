@@ -43,6 +43,7 @@ public final class SackValueHud {
     private static String query="";
     private static boolean searchFocused;
 
+    static boolean visible() {return active!=null && active.enabled();}
     static void init() {
         ScreenEvents.AFTER_INIT.register((client,screen,width,height)->{
             if(!(screen instanceof AbstractContainerScreen<?> container)) {query="";searchFocused=false;return;}

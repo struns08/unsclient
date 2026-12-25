@@ -1,8 +1,10 @@
 package dev.uns.client.mixin;
 
 import dev.uns.client.VisualFeatures;
+import dev.uns.client.Diana;
 import dev.uns.client.MiningFeatures;
 import dev.uns.client.MetalDetectorSolver;
+import dev.uns.client.FarmerSafety;
 import dev.uns.client.TreasureChestSolver;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
@@ -18,14 +20,23 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** Read server values on the client thread before the overlay can be changed or hidden. */
 @Mixin(ClientPacketListener.class)
 abstract class StatusPacketMixin {
-    @Inject(method="handleParticleEvent",at=@At("HEAD"))
-    private void uns$chestParticle(ClientboundLevelParticlesPacket packet,CallbackInfo ci) {
-        if(Minecraft.getInstance().isSameThread()) TreasureChestSolver.particle(packet);
+    @Inject(method={"handleMovePlayer", "handleRotatePlayer"}, at=@At("TAIL"))
+    private void uns$pauseFarmerOnCorrection(CallbackInfo ci) {
+        FarmerSafety.interrupt("Server correction");
     }
 
-    @Inject(method="handleSoundEvent",at=@At("HEAD"))
+    @Inject(method="handleParticleEvent",at=@At("HEAD"))
+    private void uns$chestParticle(ClientboundLevelParticlesPacket packet,CallbackInfo ci) {
+        if(Minecraft.getInstance().isSameThread()) {
+            TreasureChestSolver.particle(packet);
+            Diana.particle(packet);
+        }
+    }
+
+    @Inject(method="handleSoundEvent",at=@At("HEAD"),cancellable=true)
     private void uns$chestSound(ClientboundSoundPacket packet,CallbackInfo ci) {
         if(Minecraft.getInstance().isSameThread()) {
+            if(Diana.mute(packet)) {ci.cancel();return;}
             TreasureChestSolver.sound(packet);
             dev.uns.client.QuickFish.onSound(packet);
         }

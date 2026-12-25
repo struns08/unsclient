@@ -7,9 +7,26 @@ final class HudStyle {
     static int design() {
         return designFor(module);
     }
-    static int designFor(int index) {
+    static int defaultDesign() {
+        return Math.max(1,UnsClient.STATS.option("hudDesign",1,4));
+    }
+    // The picker uses 0 for Follow default, then Light, Dark and Glass.
+    // Preserve the terminal's original 0..2 and existing HUD overrides at 2..4.
+    static int choiceFor(int index) {
+        if(index==37) {
+            int style=UnsClient.STATS.option("itemTerminalDesign",3,4);
+            return style==3?0:style+1;
+        }
         int choice=index<0?0:UnsClient.STATS.option("hudDesign."+index,0,5);
-        return choice==0?Math.max(1,UnsClient.STATS.option("hudDesign",1,4)):Math.max(1,choice-1);
+        return choice==0?0:Math.max(1,choice-1);
+    }
+    static void setChoice(int index,int choice) {
+        if(index==37) UnsClient.STATS.setOption("itemTerminalDesign",choice==0?3:choice-1);
+        else UnsClient.STATS.setOption("hudDesign."+index,choice==0?0:choice+1);
+    }
+    static int designFor(int index) {
+        int choice=choiceFor(index);
+        return choice==0?defaultDesign():choice;
     }
     static int token(int color) {return color ^ (design()<<24);}
     static int textColor(int color) {
