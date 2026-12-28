@@ -76,6 +76,10 @@ public final class UnsScreen extends Screen {
     private interface RowDraw { void draw(float x,float y,float w,float h); }
 
     private boolean moduleEnabled(int i) {
+        if(i==MiningAreaOverlays.SPREAD_MODULE) return MiningAreaOverlays.spreadEnabled();
+        if(i==MiningAreaOverlays.PICKOBULUS_MODULE) return MiningAreaOverlays.pickobulusEnabled();
+        if(i==ItemInfoTooltips.MODULE) return ItemInfoTooltips.enabled();
+        if(i==KuudraTools.MODULE) return KuudraTools.enabled();
         if(DungeonTools.isModule(i)) return DungeonTools.group(i);
         return switch(i) {
             case 0 -> false;
@@ -181,10 +185,11 @@ public final class UnsScreen extends Screen {
             .append('|').append(binding).append(autoBinding).append(freelookBinding).append(bindNotice)
             .append('|').append(searchFocus).append(selectAll).append(textEditing).append(textSelectAll)
             .append(textEditingKey).append(textDraft).append(textCursor).append('|').append(dialogPage).append('|').append(slayerLocationsExpanded).append('|').append(placeScroll)
-            .append('|').append(UnsClient.STATS.seconds).append('|').append(ui.drag!=null)
-            .append('|').append(SkillTracker.revision).append('|').append(skillPeriod)
+            .append('|').append(duration(UnsClient.STATS.daily(LocalDate.now())))
+            .append('|').append(page==Page.PROFILE?duration(UnsClient.STATS.seconds):"").append('|').append(ui.drag!=null)
+            .append('|').append(page==Page.PROFILE || page==Page.SKILL_XP?SkillTracker.revision:0).append('|').append(skillPeriod)
             .append('|').append(chartIndex()).append('|').append(hudResetArmedUntil>System.nanoTime())
-            .append('|').append(forceRedraw).append('|').append(UnsClient.STATS.flag("uiAnimations",true));
+            .append('|').append(UnsClient.STATS.flag("uiAnimations",true));
         if(searchFocus || textEditing) sig.append('|').append((now/530_000_000L)&1);
         long mask=0;
         for(int i=0;i<MODULE_NAMES.length;i++) mask=31*mask+(moduleEnabled(i)?1:0);
@@ -658,7 +663,11 @@ public final class UnsScreen extends Screen {
         "Mimic Finder",
         "Party Stats",
         "Dungeon History",
-        "Room Editor"
+        "Room Editor",
+        "Kuudra",
+        "Item Info",
+        "Mining Spread Overlay",
+        "Pickobulus Area"
     };
     private static final String[] MODULE_DESCRIPTIONS={
         "",
@@ -743,7 +752,11 @@ public final class UnsScreen extends Screen {
         "Find the Mimic room on F6, F7, M6 and M7.",
         "Review observed clears, secrets, deaths and room visits by player.",
         "Save layouts, browse runs and compare floor statistics and graphs.",
-        "Save new rooms, add signatures and manage personal room data."
+        "Save new rooms, add signatures and manage personal room data.",
+        "NoFrills Kuudra hitbox, supplies, Fresh Tools, crate priority, shop and loot helpers.",
+        "Add Bazaar buy, Bazaar sell, NPC sell and museum donation status below item lore.",
+        "Preview connected possible Mining Spread targets around the block you aim at.",
+        "Preview which blocks Pickobulus is predicted to break using Skyblocker's simulation."
     };
     private static final String[] MODULE_ICONS={"clock","pin","flag","user","search","cube","hud","bolt","map","cursor",
         "wand","sparkle","eye","bar","star","user","bell","target","eye","flame","sword","gem","clock","calendar","anvil","gem","bell","bolt","eye","eye","lock","bell","check","gem","user","layers","search","search","check","clock","cube","lock","star","fish","package","wrench","gem","bar","cube","star","anvil","layers","user","search","sparkle","wand","hud","bell","layers","clock","target","keyboard","map","hud","target","layers",
@@ -756,16 +769,16 @@ public final class UnsScreen extends Screen {
         "user",
         "package",
         "sparkle",
-        "hud","lock","target","cube","search","user","bar","wrench"
+        "hud","lock","target","cube","search","user","bar","wrench","target","gem","layers","target"
     };
     // Card order follows how features are used together. IDs stay stable for saved settings.
     private static final int[][] MODULE_GROUPS={
         {37,40,33,48,34,35,1,42,39,54,11,49}, // General: storage, social, trackers, display
         {6,2,3,7,46,8},                     // Mining: commissions, progression, navigation
-        {20,28},                             // Combat
+        {20,28,83},                          // Combat
         {47,44,45,18,15,9,43,61,62,64,65},              // Utility: inventory, camera, input
         {4,5,36,41,10},                  // Solvers: mining tasks and experimentation
-        {56,13,57,58,50,55,53,14,51,38,60,17,52,12,19,29,63}, // Visuals: HUD, view, items, highlights
+        {56,13,57,58,50,55,53,14,84,51,85,86,38,60,17,52,12,19,29,63}, // Visuals: HUD, view, items, highlights
         {32,16,22,27,24,21,31,23,25},       // Notifications: mining, drops, events
         DungeonTools.GROUPS,                 // Dungeons
         {37}                                // Custom
@@ -774,7 +787,7 @@ public final class UnsScreen extends Screen {
     private static final int[] GROUP_TINT={0xffa997ff,0xff53cbb7,0xffdf8067,0xfff4b663,0xffd18be4,0xff81a8d2,0xffa8bf79,0xffeb8c67,0xffa997ff};
 
     private boolean hasConfig(int i) {
-        return i>=66 || i==2 || i==3 || i==4 || i==5 || i==6 || i==7 || i==8 || i==9 || i==10 || i==12 || i==13 || i==14 || i==15 || i==16 || i==17 || i==18 || i==20 || i==21 || i==22 || i==23 || i==24 || i==25 || i==27 || i==28 || i==31 || i==32 || i==33 || i==34 || i==37 || i==39 || i==41 || i==42 || i==43 || i==45 || i==46 || i==47 || i==48 || i==49 || i==50 || i==52 || i==53 || i==55 || i==56 || i==57 || i==58 || i==59 || i==60 || i==61 || i==62 || i==64 || i==65;
+        return i>=66 || i==2 || i==3 || i==4 || i==5 || i==6 || i==7 || i==8 || i==9 || i==10 || i==12 || i==13 || i==14 || i==15 || i==16 || i==17 || i==18 || i==20 || i==21 || i==22 || i==23 || i==24 || i==25 || i==27 || i==28 || i==31 || i==32 || i==33 || i==34 || i==36 || i==37 || i==39 || i==41 || i==42 || i==43 || i==45 || i==46 || i==47 || i==48 || i==49 || i==50 || i==52 || i==53 || i==55 || i==56 || i==57 || i==58 || i==59 || i==60 || i==61 || i==62 || i==64 || i==65;
     }
     private float modules(float w,long now) {
         float gap=12,minCard=252;
@@ -805,7 +818,9 @@ public final class UnsScreen extends Screen {
         for(int n=0;n<visible.size();n++) {
             float t=ui.motion?Math.clamp((now-pageStarted-Math.min(6,n)*18_000_000L)/190_000_000f,0f,1f):1;
             float lift=Math.round(10*(1-t)*(1-t));
-            moduleCard(visible.get(n),(n%cols)*(cardW+gap),y+(n/cols)*(cardH+gap)+lift,cardW,cardH,GROUP_TINT[selectedModuleGroup]);
+            float cx=(n%cols)*(cardW+gap),cy=y+(n/cols)*(cardH+gap)+lift;
+            if(ui.visible(cx,cy-2,cardW,cardH+2))
+                moduleCard(visible.get(n),cx,cy,cardW,cardH,GROUP_TINT[selectedModuleGroup]);
         }
         y+=rows*(cardH+gap);
         return y;
@@ -846,6 +861,10 @@ public final class UnsScreen extends Screen {
     private void toggleModule(int index) {
         if(DungeonTools.isModule(index)) DungeonTools.toggle(index);
         else switch(index) {
+            case 85 -> UnsClient.STATS.setFlag("miningSpreadOverlay",!MiningAreaOverlays.spreadEnabled());
+            case 86 -> UnsClient.STATS.setFlag("pickobulusArea",!MiningAreaOverlays.pickobulusEnabled());
+            case 84 -> UnsClient.STATS.setFlag("itemPriceTooltips",!ItemInfoTooltips.enabled());
+            case 83 -> UnsClient.STATS.setFlag("kuudra",!KuudraTools.enabled());
 
             case 0 -> {return;}
             case 1 -> UnsClient.STATS.trackLocations=!UnsClient.STATS.trackLocations;
@@ -1564,7 +1583,10 @@ public final class UnsScreen extends Screen {
         float ox=dx+pad,oy=ly+10-dScroll;
         ui.origin(ox,oy);
         float ry=0;
-        for(Row r:rows) {r.draw.draw(0,ry,dw-pad*2,r.h);ry+=r.h+gap;}
+        for(Row r:rows) {
+            if(ui.visible(0,ry,dw-pad*2,r.h)) r.draw.draw(0,ry,dw-pad*2,r.h);
+            ry+=r.h+gap;
+        }
         ui.endOrigin(ox,oy);
         ui.endViewport();
         ui.scrollbar(dx+dw-9,ly+6,lh-12,dScroll,dMax);
@@ -2296,7 +2318,7 @@ public final class UnsScreen extends Screen {
         for(String id:sounds.stream().skip(soundOffset*8L).limit(8).toList())
             rows.add(actionRow(id,"Set as notification sound.","Select",false,()->UnsClient.STATS.setTextOption("diana.sound",id)));
     }
-    private static final Set<Integer> HUD_DESIGN_MODULES=Set.of(4,5,6,7,8,13,16,20,21,22,23,25,27,32,33,37,39,42,43,47,48,50,64);
+    private static final Set<Integer> HUD_DESIGN_MODULES=Set.of(4,5,6,7,8,13,16,20,21,22,23,25,27,32,33,36,37,39,42,43,47,48,50,64,83);
     private List<Row> dialogRows(int index) {
         List<Row> rows=new ArrayList<>();
         if(HUD_DESIGN_MODULES.contains(index) && (index!=64 || dialogPage==0))
@@ -2308,6 +2330,18 @@ public final class UnsScreen extends Screen {
             return rows;
         }
         switch(index) {
+            case 85,86 -> miningPreviewRows(rows,index);
+            case 84 -> {
+                rows.add(noteRow("Per-item prices","Prices are for one item, using already synced SkyBlock API data.","Only available prices are shown. NPC prices start on; Bazaar lines start off for Ironman."));
+                for(String[] line:new String[][]{{"itemPriceBazaarBuy","Bazaar buy","Show the instant-buy price for one item."},{"itemPriceBazaarSell","Bazaar sell","Show the instant-sell price for one item."},{"itemPriceNpcSell","NPC sell","Show how much an NPC pays for one item."}}) {
+                    boolean value=UnsClient.STATS.flag(line[0],line[0].equals("itemPriceNpcSell"));
+                    rows.add(toggleRow(line[1],line[2],value,()->UnsClient.STATS.setFlag(line[0],!value)));
+                }
+                boolean museum=UnsClient.STATS.flag("itemInfoMuseum",true);
+                rows.add(toggleRow("Museum donation status","Show whether an eligible item is donated on this profile. Open the Museum to sync its data.",museum,
+                    ()->UnsClient.STATS.setFlag("itemInfoMuseum",!museum)));
+            }
+            case 83 -> kuudraRows(rows);
             case 65 -> {
                 rows.add(moduleKeyRow(UnsClient.slotSwapKey,"Pair / unpair slots","Press over two slots to link them. Press again on either to unlink."));
                 rows.add(noteRow("Shift-click to swap","Hover a linked slot to see both ends of the pair.",
@@ -2366,7 +2400,7 @@ public final class UnsScreen extends Screen {
                 rows.add(sliderRow("Animation cutoff","Restart repeated swings at this point. 100% plays the full swing.",cutoff+"%",(cutoff-1)/99f,
                     value->UnsClient.STATS.setOption("heldItemAnimationCutoff",1+Math.round(value*99))));
                 boolean resetOnClick=HeldItemVisuals.resetOnClick();
-                rows.add(toggleRow("Reset on fresh click","Restart the swing on each new attack press. Holding keeps the normal rhythm.",
+                rows.add(toggleRow("Reset on click or new block","Restart on each attack press or when you start mining a different block.",
                     resetOnClick,()->UnsClient.STATS.setFlag("heldItemResetOnClick",!resetOnClick)));
                 rows.add(actionRow("Reset held items","Restore main hand size, position and swing settings.","Reset",false,HeldItemVisuals::resetSettings));
             }
@@ -2518,6 +2552,30 @@ public final class UnsScreen extends Screen {
                     rows.add(toggleRow(source.label,"Include "+source.label+" in search results.",enabled,
                         ()->UnsClient.STATS.setFlag("itemSearch."+source.name(),!enabled)));
                 }
+            }
+            case 36 -> {
+                rows.add(colorRow("Chest and tracer color","metalDetectorColor",7));
+                for(String[] setting:new String[][]{
+                    {"metalDetectorHud","Status HUD","Show search progress using the selected HUD design.","true"},
+                    {"metalDetectorOutlines","Chest outlines","Outline treasure blocks through walls.","true"},
+                    {"metalDetectorTracers","Chest tracer","Draw a guidance line to the located chest, including offscreen.","true"},
+                    {"metalDetectorPossibles","Possible chest markers","Show candidates once only a few remain.","true"},
+                    {"metalDetectorPossibleTracers","Trace possible chests","Also draw lines while several possible chests remain.","false"},
+                    {"metalDetectorDistance","Chest distance","Show whole-meter distances beside chest markers.","true"},
+                    {"metalDetectorCoordinates","Show coordinates","Include chest coordinates in the status HUD.","false"},
+                    {"metalDetectorSound","Found sound","Play a short pling when a chest is located.","false"},
+                    {"metalDetectorChatProgress","Search updates in chat","Report changes to the possible chest count.","false"},
+                    {"metalDetectorSneakReset","Sneak-right-click reset","Reset with the detector without blocking its normal use.","true"}
+                }){
+                    boolean value=UnsClient.STATS.flag(setting[0],Boolean.parseBoolean(setting[3]));
+                    rows.add(toggleRow(setting[1],setting[2],value,()->UnsClient.STATS.setFlag(setting[0],!value)));
+                }
+                rows.add(choicesRow("Candidate marker limit","Keep the world view clear while the search is broad.",new String[]{"1","3","5","8"},
+                    UnsClient.STATS.option("metalDetectorCandidateLimit",3,4),i->UnsClient.STATS.setOption("metalDetectorCandidateLimit",i)));
+                rows.add(actionRow("Position and size","Move and resize the status card.","HUD editor",false,this::openHudEditor));
+                rows.add(actionRow("Restart search","Discard old detector readings and try again.","Reset",false,MetalDetectorSolver::reset));
+                rows.add(noteRow("Finding treasure","Stand still briefly with the detector, move, then stand still again.",
+                    "Search works without a Keeper; a loaded Keeper makes it faster."));
             }
             case 34 -> partyRows(rows);
             case 2 -> {
@@ -2790,6 +2848,82 @@ public final class UnsScreen extends Screen {
     private Row alertSoundVolumeRow(String label,String key) {
         return alertSoundVolumeRow(label,key,600);
     }
+    private void kuudraRows(List<Row> rows) {
+        rows.add(noteRow("NoFrills Kuudra","Individual features are off until you enable them.","Fresh Tools and boss health can be moved in the HUD editor."));
+        for(var f:KuudraTools.features()) {
+            String title=switch(f.name) {
+                case "kuudraHitbox" -> "Kuudra hitbox";
+                case "supplyHighlight" -> "Supply beacons";
+                case "dropOffHighlight" -> "Drop-off beacons";
+                case "buildPileHighlight" -> "Build pile beacons";
+                case "preMessage" -> "Announce missing supplies";
+                case "cratePriority" -> "Crate priority";
+                case "freshTimer" -> "Fresh Tools announcement";
+                case "shopCleaner" -> "Clean perk shop";
+                case "kuudraChestValue" -> "Loot chest value";
+                default -> "Vesuvius loot helper";
+            };
+            String detail=switch(f.name) {
+                case "preMessage" -> "Send a party message when your pre or next supply is missing.";
+                case "cratePriority" -> "Show the correct pickup in response to missing-supply party messages.";
+                case "shopCleaner" -> "Hide and block irrelevant perk-shop entries.";
+                case "vesuviusSolver" -> "Mark unopened, rerolled and opened runs, tiers and the best valued chest.";
+                case "kuudraChestValue" -> "Value the chest contents after key cost and configured discounts.";
+                default -> "Use NoFrills' "+title.toLowerCase(Locale.ROOT)+" behavior in Kuudra.";
+            };
+            rows.add(toggleRow(title,detail,f.selected(),()->f.set(!f.selected())));
+            for(var setting:dev.uns.client.kuudra.KuudraCompat.SETTINGS) {
+                if(!setting.key.startsWith(f.key()+".")) continue;
+                String name=setting.key.substring(f.key().length()+1).replaceAll("([a-z])([A-Z])","$1 $2");
+                name=Character.toUpperCase(name.charAt(0))+name.substring(1);
+                if(setting instanceof dev.uns.client.kuudra.KuudraCompat.SettingBool value)
+                    rows.add(toggleRow(name,"Configure "+title+".",value.value(),()->value.set(!value.value())));
+                else if(setting instanceof dev.uns.client.kuudra.KuudraCompat.SettingString value)
+                    rows.add(textListRow(value.key,name,"Message to send when Fresh Tools activates.",value.initial,"Example: /pc FRESH!"));
+                else if(setting instanceof dev.uns.client.kuudra.KuudraCompat.SettingInt value)
+                    rows.add(sliderRow(name,"Pet Crimson Essence bonus percentage.",value.value()+"%",value.value()/100f,v->value.set(Math.round(v*100))));
+                else if(setting instanceof dev.uns.client.kuudra.KuudraCompat.SettingDouble value)
+                    rows.add(sliderRow(name,"Chest value for the high-profit highlight.",String.format(Locale.US,"%,.0f",value.value()),(float)(value.value()/50_000_000d),v->value.set(Math.round(v*50)*1_000_000d)));
+                else if(setting instanceof dev.uns.client.kuudra.KuudraCompat.SettingEnum<?> value)
+                    rows.add(choicesRow(name,"Configure "+title+".",Arrays.stream(value.choices).map(Object::toString).toArray(String[]::new),value.value().ordinal(),value::select));
+                else if(setting instanceof dev.uns.client.kuudra.KuudraCompat.SettingColor value) {
+                    String[] colors={"Original","Teal","Orange","Red","Purple","Cyan","Green","White","Client theme","Pink"};
+                    rows.add(choicesRow(name,"Keep the original transparency and choose a color.",colors,UnsClient.STATS.option(value.key+".palette",0,colors.length),i->{
+                        UnsClient.STATS.setOption(value.key+".palette",i);
+                        value.set(i==0?value.initial.argb():(value.initial.argb()&0xff000000)|(VisualFeatures.color(i-1)&0xffffff));
+                    }));
+                }
+            }
+        }
+        for(String[] option:new String[][]{{"freshHud","Fresh Tools HUD"},{"showHealth","Kuudra health HUD"},{"showDps","Infernal team DPS"},{"background","HUD background"},{"marketPrices","Bazaar / auction values"}}) {
+            String key="kuudra."+option[0];boolean on=UnsClient.STATS.flag(key,false);
+            rows.add(toggleRow(option[1],option[0].equals("marketPrices")?"Off uses NPC prices for Ironman. On uses Bazaar and auction prices.":"Configure the Kuudra HUD.",on,()->UnsClient.STATS.setFlag(key,!on)));
+        }
+    }
+    private void miningPreviewRows(List<Row> rows,int index) {
+        boolean spread=index==MiningAreaOverlays.SPREAD_MODULE;
+        String key=spread?"miningSpreadOverlay":"pickobulusArea";
+        rows.add(noteRow(spread?"Possible spread targets":"Skyblocker Pickobulus preview",
+            spread?"Shows nearby matching resource blocks, not guaranteed server selections.":"Simulates exposed blocks in scan order, using island-specific rules.",
+            spread?"Gemstones use Gemstone Spread and are excluded. Below-feet blocks are excluded while not looking down.":"Requires a tool with Pickobulus. Respects visible geometry; does not mine or change blocks."));
+        rows.add(colorRow("Outline color",key+"Color",spread?0:4));
+        boolean fill=UnsClient.STATS.flag(key+"Fill",false);
+        rows.add(toggleRow("Fill highlighted blocks","Add a faint colored fill inside the outlines.",fill,()->UnsClient.STATS.setFlag(key+"Fill",!fill)));
+        rows.add(stepSlider(key+"Opacity","Fill opacity","Transparency of filled blocks.",1,12,i->(5+5*i)+"%"));
+        boolean targetFill=UnsClient.STATS.flag(key+"TargetFill",true);
+        rows.add(toggleRow("Highlight aimed block","Tint the primary target as well as outlining it.",targetFill,()->UnsClient.STATS.setFlag(key+"TargetFill",!targetFill)));
+        if(!spread) {
+            boolean label=UnsClient.STATS.flag(key+"Label",true);
+            rows.add(toggleRow("Show preview label","Show a small label above the target block.",label,()->UnsClient.STATS.setFlag(key+"Label",!label)));
+        }
+        if(spread) {
+            rows.add(stepSlider(key+"Depth","Preview depth","How many connected neighbor steps to preview. This does not change your Mining Spread stat.",1,4,i->(i+1)+" blocks"));
+            rows.add(stepSlider(key+"Limit","Maximum highlighted blocks","Cap the preview to keep rendering lightweight.",3,8,i->Integer.toString(16+16*i)));
+        } else {
+            boolean cooldown=UnsClient.STATS.flag(key+"OnCooldown",true);
+            rows.add(toggleRow("Preview while on cooldown","Keep showing the predicted area while the ability recharges.",cooldown,()->UnsClient.STATS.setFlag(key+"OnCooldown",!cooldown)));
+        }
+    }
     private Row alertSoundVolumeRow(String label,String key,int maximum) {
         int steps=(maximum-100)/25;
         int setting=UnsClient.STATS.option(key,0,steps+1);
@@ -2798,6 +2932,26 @@ public final class UnsScreen extends Screen {
             value->UnsClient.STATS.setOption(key,Math.round(value*steps)));
     }
     private void resetConfig(int index) {
+        if(index==85 || index==86) {
+            String key=index==85?"miningSpreadOverlay":"pickobulusArea";
+            UnsClient.STATS.setOption(key+"Color",index==85?0:4);
+            UnsClient.STATS.setFlag(key+"Fill",false);
+            UnsClient.STATS.setOption(key+"Opacity",1);
+            UnsClient.STATS.setFlag(key+"Label",true);
+            UnsClient.STATS.setFlag(key+"TargetFill",true);
+            UnsClient.STATS.setOption(key+"Depth",1);
+            UnsClient.STATS.setOption(key+"Limit",3);
+            UnsClient.STATS.setFlag(key+"OnCooldown",true);
+            return;
+        }
+        if(index==84) {
+            UnsClient.STATS.setFlag("itemPriceBazaarBuy",false);
+            UnsClient.STATS.setFlag("itemPriceBazaarSell",false);
+            UnsClient.STATS.setFlag("itemPriceNpcSell",true);
+            UnsClient.STATS.setFlag("itemInfoMuseum",true);
+            return;
+        }
+        if(index==83) {KuudraTools.reset();HudStyle.setChoice(index,0);return;}
         if(HUD_DESIGN_MODULES.contains(index)) HudStyle.setChoice(index,0);
         if(DungeonTools.isModule(index)) {
             DungeonTools.reset(index);
@@ -2822,6 +2976,12 @@ public final class UnsScreen extends Screen {
             case 61 -> {
                 ProgrammableFarmer.reset();
                 setModuleKey(UnsClient.farmerKey,InputConstants.UNKNOWN);
+            }
+            case 36 -> {
+                for(String key:new String[]{"Hud","Outlines","Tracers","Possibles","Distance","SneakReset"}) UnsClient.STATS.setFlag("metalDetector"+key,true);
+                for(String key:new String[]{"PossibleTracers","Coordinates","Sound","ChatProgress"}) UnsClient.STATS.setFlag("metalDetector"+key,false);
+                UnsClient.STATS.setOption("metalDetectorColor",7);UnsClient.STATS.setOption("metalDetectorCandidateLimit",3);
+                MetalDetectorSolver.reset();
             }
             case 37 -> {
                 for(var source:ItemSearchData.Source.values()) UnsClient.STATS.setFlag("itemSearch."+source.name(),true);

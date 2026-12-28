@@ -81,6 +81,9 @@ final class Ui {
     void endViewport() { g.unclip();vx0=vy0=-1e9f;vx1=vy1=1e9f; }
     float viewTop() { return vy0; }
     float viewBottom() { return vy1; }
+    boolean visible(float x,float y,float w,float h) {
+        return x+offX<vx1 && x+offX+w>vx0 && y+offY<vy1 && y+offY+h>vy0;
+    }
 
     boolean hovered(float x,float y,float w,float h) {
         if(blocked) return false;

@@ -3,6 +3,7 @@ package dev.uns.client;
 import java.io.*;
 import java.util.ArrayDeque;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 
 /** CPU canvas for the dashboard. No desktop windowing toolkit is initialized. */
 final class SmoothCanvas {
@@ -14,6 +15,11 @@ final class SmoothCanvas {
     private final ArrayDeque<State> stack=new ArrayDeque<>();
     private final ArrayDeque<int[]> clips=new ArrayDeque<>();
     private final Pose pose=new Pose();
+    // Cache coverage, not colored text: hover/theme changes reuse the same sharp glyphs.
+    // Bound by bytes so resizing the dashboard cannot retain unlimited font sizes.
+    private final LinkedHashMap<GlyphKey,RasterGlyph> glyphCache=new LinkedHashMap<>(256,.75f,true);
+    private int glyphCacheBytes;
+    private static final int GLYPH_CACHE_LIMIT=4*1024*1024;
 
     private static final class State {
         float sx,sy,tx,ty;
@@ -253,22 +259,56 @@ final class SmoothCanvas {
     float textWidth(String text,float size,boolean bold,float tracking) {
         FontAtlas font=bold?BOLD:REG;
         float width=0;
-        for(int cp:text.codePoints().toArray()) width+=font.glyph(cp).advance*size/48+tracking;
+        for(int i=0;i<text.length();) {
+            int cp=text.codePointAt(i);i+=Character.charCount(cp);
+            width+=font.glyph(cp).advance*size/48+tracking;
+        }
         return width;
     }
     void text(String text,float x,float y,float size,int color,boolean bold) { text(text,x,y,size,color,bold,0); }
     void text(String text,float x,float y,float size,int color,boolean bold,float tracking) {
         FontAtlas font=bold?BOLD:REG;
         float factor=size/48, pen=x, baseline=y+font.ascent*factor;
-        for(int cp:text.codePoints().toArray()) {
+        for(int i=0;i<text.length();) {
+            int cp=text.codePointAt(i);i+=Character.charCount(cp);
             Glyph glyph=font.glyph(cp);
             // Snap origins, but keep fractional advances so the measured line width stays correct.
-            float l=Math.round(x(pen))+glyph.x*factor*state.sx;
-            float t=Math.round(y(baseline))+glyph.y*factor*state.sy;
+            int originX=Math.round(x(pen)),originY=Math.round(y(baseline));
+            float l=glyph.x*factor*state.sx,t=glyph.y*factor*state.sy;
             float sx=state.sx*factor,sy=state.sy*factor;
-            int x0=Math.max(state.l,(int)Math.floor(l)),x1=Math.min(state.r,(int)Math.ceil(l+glyph.w*sx));
-            int y0=Math.max(state.t,(int)Math.floor(t)),y1=Math.min(state.b,(int)Math.ceil(t+glyph.h*sy));
-            for(int py=y0;py<y1;py++) for(int px=x0;px<x1;px++) {
+            int left=(int)Math.floor(l),top=(int)Math.floor(t);
+            int right=(int)Math.ceil(l+glyph.w*sx),bottom=(int)Math.ceil(t+glyph.h*sy);
+            int x0=Math.max(state.l,originX+left),x1=Math.min(state.r,originX+right);
+            int y0=Math.max(state.t,originY+top),y1=Math.min(state.b,originY+bottom);
+            if(x0<x1 && y0<y1 && sx>0 && sy>0) {
+                GlyphKey key=new GlyphKey(glyph,factor,state.sx,state.sy);
+                RasterGlyph raster=glyphCache.get(key);
+                if(raster==null) {
+                    raster=rasterize(glyph,l,t,sx,sy,left,top,right,bottom);
+                    int bytes=raster.coverage.length*Float.BYTES;
+                    if(bytes<=GLYPH_CACHE_LIMIT) {
+                        while(glyphCacheBytes+bytes>GLYPH_CACHE_LIMIT && !glyphCache.isEmpty()) {
+                            var oldest=glyphCache.pollFirstEntry();
+                            glyphCacheBytes-=oldest.getValue().coverage.length*Float.BYTES;
+                        }
+                        glyphCache.put(key,raster);glyphCacheBytes+=bytes;
+                    }
+                }
+                for(int py=y0;py<y1;py++) {
+                    int at=(py-originY-top)*raster.width+x0-originX-left;
+                    for(int px=x0;px<x1;px++) pixel(px,py,color,raster.coverage[at++]);
+                }
+            }
+            pen+=glyph.advance*factor+tracking;
+        }
+    }
+    private record GlyphKey(Glyph glyph,float factor,float sx,float sy) {}
+    private record RasterGlyph(int width,float[] coverage) {}
+    private static RasterGlyph rasterize(Glyph glyph,float l,float t,float sx,float sy,
+                                         int x0,int y0,int x1,int y1) {
+        float[] coverageMask=new float[(x1-x0)*(y1-y0)];
+        int at=0;
+        for(int py=y0;py<y1;py++) for(int px=x0;px<x1;px++) {
                 if(sx<0.85f || sy<0.85f) {
                     float left=(px-l)/sx,right=(px+1-l)/sx,top=(py-t)/sy,bottom=(py+1-t)/sy;
                     float sum=0;
@@ -277,7 +317,7 @@ final class SmoothCanvas {
                             sum+=glyph.at(gx,gy)*(Math.min(right,gx+1)-Math.max(left,gx))
                                 *(Math.min(bottom,gy+1)-Math.max(top,gy));
                     float coverage=sum/((right-left)*(bottom-top)*255);
-                    pixel(px,py,color,coverage*(1.36f-.36f*coverage));
+                    coverageMask[at++]=coverage*(1.36f-.36f*coverage);
                     continue;
                 }
                 float gx=(px+.5f-l)/sx-.5f,gy=(py+.5f-t)/sy-.5f;
@@ -285,10 +325,9 @@ final class SmoothCanvas {
                 float fx=gx-ix,fy=gy-iy;
                 float alpha=(glyph.at(ix,iy)*(1-fx)+glyph.at(ix+1,iy)*fx)*(1-fy)
                     +(glyph.at(ix,iy+1)*(1-fx)+glyph.at(ix+1,iy+1)*fx)*fy;
-                pixel(px,py,color,alpha/255);
-            }
-            pen+=glyph.advance*factor+tracking;
+                coverageMask[at++]=alpha/255;
         }
+        return new RasterGlyph(x1-x0,coverageMask);
     }
     private record Glyph(float advance,int x,int y,int w,int h,byte[] data) {
         int at(int x,int y) { return x<0||y<0||x>=w||y>=h?0:data[y*w+x]&255; }

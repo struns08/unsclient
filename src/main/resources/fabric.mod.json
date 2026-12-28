@@ -3,6 +3,7 @@
   "id": "uns",
   "version": "${version}",
   "name": "Uns",
+  "license": "GPL-3.0",
   "description": "A client-side SkyBlock quality-of-life dashboard.",
   "environment": "client",
   "entrypoints": { "client": ["dev.uns.client.UnsClient"] },

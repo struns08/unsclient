@@ -12,7 +12,7 @@ import java.util.Arrays;
 /** Drag previews in the same GUI coordinate space used by the live HUD. */
 final class HudEditorScreen extends Screen {
     private static final float BAR_W=860,BAR_H=76;
-    private static final String[] NAMES={"Commissions","Powder","Minimap","Health bar","Mana bar","Ability cooldowns","Notification cards","Slayer HUD","Slayer boss health","Sack Value","Drill fuel","Fishing timer","Pet Display","Custom Profit Tracker","Quick Fish","Crafting Helper","Event notifications","Forge Timer","Vitality bar","Speed bar","Defence bar","","Diana Profit Tracker","Mythological Creature Tracker","Dungeon Run","Dungeon Map","Goldor Terminals","Dungeon Info"};
+    private static final String[] NAMES={"Commissions","Powder","Minimap","Health bar","Mana bar","Ability cooldowns","Notification cards","Slayer HUD","Slayer boss health","Sack Value","Drill fuel","Fishing timer","Pet Display","Custom Profit Tracker","Quick Fish","Crafting Helper","Event notifications","Forge Timer","Vitality bar","Speed bar","Defence bar","","Diana Profit Tracker","Mythological Creature Tracker","Dungeon Run","Dungeon Map","Goldor Terminals","Dungeon Info","Metal Detector","Fresh Tools","Kuudra Health"};
     static int slotCount() {return NAMES.length;}
     private static final int SACK=9;
     private static final String[] TABS={"Game HUD","Inventory HUD"};
@@ -38,6 +38,8 @@ final class HudEditorScreen extends Screen {
 
     private static int handleSize(int i) { return i>=3?6:12; }
     private HudLayout.Bounds boundsFor(int i) {
+        if(i==29 || i==30) return KuudraTools.bounds(i,width,height);
+        if(i==28) return MetalDetectorOverlay.bounds(width,height);
         if(i>=24) return DungeonHud.previewBounds(i,width,height);
         if(i>=22) return DianaTracker.bounds(i,width,height);
         if(i==17) return ForgeTimerHud.bounds(width,height);
@@ -96,6 +98,8 @@ final class HudEditorScreen extends Screen {
             else if(i==15) CraftHelper.renderPreview(g,b);
             else if(i==16) NotificationHud.renderEventPreview(g,b);
             else if(i==17) ForgeTimerHud.renderPreview(g,b);
+            else if(i==28) MetalDetectorOverlay.preview(g,b);
+            else if(i==29 || i==30) KuudraTools.preview(g,b,i);
             else if(i>=24) DungeonHud.preview(g,b,i);
             else if(i>=22) DianaTracker.draw(g,b,i,true);
             else if(i>=3) VisualFeatures.drawStatus(g,b,VisualFeatures.status(i),true);
@@ -150,6 +154,8 @@ final class HudEditorScreen extends Screen {
             case 17 -> stats.flag("forgeTimerHud",false);
             case 22,23 -> DianaTracker.enabled(index);
             case 24,25,26,27 -> DungeonHud.enabled(index);
+            case 28 -> stats.flag("metalDetectorSolver",false) && stats.flag("metalDetectorHud",true);
+            case 29,30 -> KuudraTools.hudEnabled(index);
             default -> false;
         };
     }

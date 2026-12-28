@@ -13,5 +13,6 @@ abstract class DungeonClockMixin {
     @Inject(method="handlePing",at=@At("TAIL"))
     private void uns$serverTick(ClientboundPingPacket packet,CallbackInfo ci) {
         DungeonManager.serverTick(packet.getId());
+        dev.uns.client.kuudra.KuudraRuntime.serverTick(packet.getId());
     }
 }

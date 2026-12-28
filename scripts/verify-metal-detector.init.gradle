@@ -1,0 +1,16 @@
+gradle.projectsEvaluated {
+    def target=gradle.rootProject
+    target.tasks.register('compileMetalDetectorVerification', JavaCompile) {
+        dependsOn target.tasks.named('compileClientJava')
+        source target.file('tools/verification/MetalDetectorVerification.java')
+        classpath=target.sourceSets.client.compileClasspath+target.sourceSets.client.output+target.sourceSets.main.output
+        destinationDirectory=target.layout.buildDirectory.dir('metal-detector-verification')
+        options.release=25
+    }
+    target.tasks.register('verifyMetalDetector', JavaExec) {
+        dependsOn target.tasks.named('compileMetalDetectorVerification')
+        classpath=target.files(target.layout.buildDirectory.dir('metal-detector-verification'))+target.sourceSets.client.compileClasspath+target.sourceSets.client.output+target.sourceSets.main.output
+        mainClass='dev.uns.client.MetalDetectorVerification'
+        workingDir=target.layout.buildDirectory
+    }
+}

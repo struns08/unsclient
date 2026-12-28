@@ -31,6 +31,7 @@ abstract class ContainerScreenMixin {
         ExperimentSolver.update((AbstractContainerScreen<?>)(Object)this);
         DungeonTerminals.update((AbstractContainerScreen<?>)(Object)this);
         DungeonMenus.update((AbstractContainerScreen<?>)(Object)this);
+        dev.uns.client.kuudra.KuudraRuntime.update((AbstractContainerScreen<?>)(Object)this);
         CommissionMarkers.screenOpened(Minecraft.getInstance(),(AbstractContainerScreen<?>)(Object)this);
     }
     @Inject(method="extractSlot",at=@At("TAIL"))
@@ -39,6 +40,7 @@ abstract class ContainerScreenMixin {
         DungeonMenus.drawSlot(g,(AbstractContainerScreen<?>)(Object)this,slot);
         DungeonTerminals.draw(g,(AbstractContainerScreen<?>)(Object)this,slot);
         HotmHelper.drawSlot(g,(AbstractContainerScreen<?>)(Object)this,slot);
+        dev.uns.client.kuudra.KuudraRuntime.drawSlot((AbstractContainerScreen<?>)(Object)this,slot,g);
     }
     @Inject(method="extractTooltip",at=@At("TAIL"))
     private void uns$storagePreview(GuiGraphicsExtractor g,int x,int y,CallbackInfo ci) {
@@ -46,6 +48,7 @@ abstract class ContainerScreenMixin {
     }
     @Inject(method="extractSlot",at=@At("HEAD"),cancellable=true)
     private void uns$rarity(GuiGraphicsExtractor g,Slot slot,int x,int y,CallbackInfo ci) {
+        if(dev.uns.client.kuudra.KuudraRuntime.hide((AbstractContainerScreen<?>)(Object)this,slot,g)) {ci.cancel();return;}
         if(DungeonTerminals.hide((AbstractContainerScreen<?>)(Object)this,slot)) {ci.cancel();return;}
         ItemRarity.draw(g,(AbstractContainerScreen<?>)(Object)this,slot);
         Slayers.drawReward(g,(AbstractContainerScreen<?>)(Object)this,slot);
@@ -55,12 +58,26 @@ abstract class ContainerScreenMixin {
     @Redirect(method="extractSlot",at=@At(value="INVOKE",target="Lnet/minecraft/client/gui/GuiGraphicsExtractor;itemDecorations(Lnet/minecraft/client/gui/Font;Lnet/minecraft/world/item/ItemStack;IILjava/lang/String;)V"))
     private void uns$drillFuelNumber(GuiGraphicsExtractor g,Font font,ItemStack stack,int x,int y,String amount) {
         String fuel=DrillFuelAlerts.itemDecoration(stack);
-        g.itemDecorations(font,stack,x,y,fuel==null?amount:fuel);
+        if(fuel==null || fuel.isEmpty()) {
+            g.itemDecorations(font,stack,x,y,fuel==null?amount:fuel);
+            return;
+        }
+        // Match the hotbar: fit the fuel label inside one 16px item slot and
+        // anchor it at the bottom-right, without changing the item icon size.
+        float scale=Math.min(1f,16f/Math.max(1,font.width(fuel)));
+        var pose=g.pose();
+        pose.pushMatrix().translate(x+16,y+16).scale(scale).translate(-x-16,-y-16);
+        try {
+            g.itemDecorations(font,stack,x,y,fuel);
+        } finally {
+            pose.popMatrix();
+        }
     }
     @Inject(method="slotClicked(Lnet/minecraft/world/inventory/Slot;IILnet/minecraft/world/inventory/ContainerInput;)V",
         at=@At("HEAD"),cancellable=true)
     private void uns$click(Slot slot,int id,int button,ContainerInput input,CallbackInfo ci) {
         var screen=(AbstractContainerScreen<?>)(Object)this;
+        if(dev.uns.client.kuudra.KuudraRuntime.block(screen,slot)) {ci.cancel();return;}
         if(DungeonTerminals.block(screen,slot,button) || DungeonMenus.block(screen,slot)) {ci.cancel();return;}
         if(ExperimentSolver.block(slot)) {ci.cancel();return;}
         ExperimentSolver.click(slot);

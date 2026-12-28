@@ -1,0 +1,16 @@
+gradle.projectsEvaluated {
+    def target=gradle.rootProject
+    target.tasks.register('compileKuudraVerification', JavaCompile) {
+        dependsOn target.tasks.named('compileClientJava')
+        source target.file('tools/verification/KuudraVerification.java')
+        classpath=target.sourceSets.client.compileClasspath+target.sourceSets.client.output+target.sourceSets.main.output
+        destinationDirectory=target.layout.buildDirectory.dir('kuudra-verification')
+        options.release=25
+    }
+    target.tasks.register('verifyKuudra', JavaExec) {
+        dependsOn target.tasks.named('compileKuudraVerification')
+        classpath=target.files(target.layout.buildDirectory.dir('kuudra-verification'))+target.sourceSets.client.compileClasspath+target.sourceSets.client.output+target.sourceSets.main.output
+        mainClass='dev.uns.client.kuudra.KuudraVerification'
+        workingDir=target.rootDir
+    }
+}

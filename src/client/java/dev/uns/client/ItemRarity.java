@@ -15,7 +15,7 @@ public final class ItemRarity {
         "EPIC","RARE","UNCOMMON","COMMON","ULTIMATE","ADMIN"};
     private static final int[] COLORS={0xff5555,0xff5555,0x55ffff,0xff55ff,0xffaa00,
         0xaa00aa,0x5555ff,0x55ff55,0xffffff,0xaa0000,0xaa0000};
-    private static final Pattern STORAGE=Pattern.compile("(?i)^(?:ender chest|(?:[a-z]+ )*backpack)(?:\\s*\\([^)]*\\))?$");
+    private static final Pattern STORAGE=Pattern.compile("(?i)^(?:(?:large )?chest|ender chest|(?:[a-z]+ )*backpack)(?:\\s*\\([^)]*\\))?$");
     private static int color(ItemStack stack) {
         var lore=stack.get(DataComponents.LORE);
         if(lore!=null) for(var line:lore.lines().reversed()) {
@@ -40,8 +40,8 @@ public final class ItemRarity {
     public static void draw(GuiGraphicsExtractor g,AbstractContainerScreen<?> screen,Slot slot) {
         if(!UnsClient.STATS.flag("rarity",false) || !SkyblockContext.onSkyblock(net.minecraft.client.Minecraft.getInstance())
             || !slot.hasItem()) return;
-        // Server menus also contain the player's inventory slots. Highlight those
-        // regardless of the menu title, while keeping other menu slots uncolored.
+        // Include ordinary single/double chests as well as Hypixel storage pages.
+        // Player slots remain highlighted in other menus; their buttons stay uncolored.
         boolean playerSlot=slot.container instanceof Inventory;
         boolean storage=STORAGE.matcher(screen.getTitle().getString().replaceAll("§.","").strip()).matches();
         if(!playerSlot && !storage) return;

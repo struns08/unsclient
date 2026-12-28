@@ -2,6 +2,7 @@ package dev.uns.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Item;
@@ -17,6 +18,8 @@ public final class HeldItemVisuals {
         }
     }
     private static volatile VisualSwing swing;
+    private static BlockPos miningBlock;
+    private static Object miningWorld;
     public static boolean enabled() {return UnsClient.STATS.flag("heldItemVisuals",false);}
     public static void transform(PoseStack pose, InteractionHand hand) {
         if(hand != InteractionHand.MAIN_HAND || !enabled()) return;
@@ -37,6 +40,23 @@ public final class HeldItemVisuals {
     public static boolean resetOnClick() {
         return UnsClient.STATS.flag("heldItemResetOnClick",false);
     }
+    public static void onMiningBlock(BlockPos pos) {
+        if (!enabled() || !resetOnClick()) {
+            clearMiningBlock();
+            return;
+        }
+        var client = Minecraft.getInstance();
+        if (client.level == null || client.player == null) return;
+        if (client.level != miningWorld || !pos.equals(miningBlock)) {
+            miningWorld = client.level;
+            miningBlock = pos.immutable();
+            onAttackClick();
+        }
+    }
+    public static void clearMiningBlock() {
+        miningBlock = null;
+        miningWorld = null;
+    }
     static void resetSettings() {
         var stats=UnsClient.STATS;
         for(String setting:new String[]{"Size","X","Y","Z"})
@@ -45,7 +65,7 @@ public final class HeldItemVisuals {
         stats.setOption("heldItemAnimationCutoff",100);
         stats.setFlag("heldItemResetOnClick",false);
     }
-    // Called only for newly consumed attack presses, even if vanilla gated the swing.
+    // Restart for a fresh attack press or an accepted change of mining target.
     public static void onAttackClick() {
         if (!enabled() || !resetOnClick()) return;
         var player = Minecraft.getInstance().player;
@@ -85,6 +105,9 @@ public final class HeldItemVisuals {
                 SwingTiming.start(now, animation.duration(), swingSpeed(), cutoff));
     }
     static void tick() {
+        var client = Minecraft.getInstance();
+        if (!enabled() || !resetOnClick() || client.level != miningWorld || client.gui.screen() != null
+            || !client.options.keyAttack.isDown()) clearMiningBlock();
         VisualSwing current = swing;
         if (current == null) return;
         // Suppress the vanilla tail until it ends, even after a short visual swing.

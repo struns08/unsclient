@@ -1,9 +1,93 @@
+# Gradle caches, local JDK/Gradle installations and downloaded dependencies
 .gradle/
-/.gradle-fresh/
+/.gradle-*/
 /.tools/
 /libs/
+/.kotlin/
+
+# Generated builds and Minecraft development runtime (including subprojects)
 build/
+out/
+bin/
+dist/
 run/
+runs/
+logs/
+crash-reports/
+screenshots/
+replay_recordings/
 *.log
+*.class
+*.hprof
+hs_err_pid*
+replay_pid*
+
+# Local editor, operating system and temporary files
 .idea/
+.vscode/
 *.iml
+*.iws
+*.ipr
+*.swp
+*.swo
+*.tmp
+*.temp
+*.bak
+*.orig
+*.rej
+*~
+.DS_Store
+Thumbs.db
+Desktop.ini
+node_modules/
+__pycache__/
+*.py[cod]
+
+# Local agent state and private machine configuration
+/.codex/
+/.agents/
+/.setup/
+/.env
+/.env.*
+!/.env.example
+!/.env.template
+
+# Reference mod sources
+/nofrills-master/
+/NoFrills-main/
+/NoFrills-master/
+/* SRC/
+/SkyHanni-beta/
+/SkyOcean-main/
+/Skyblocker-main/
+/IRC/
+/reference-mods/
+/references/
+
+# Local backups, recovery copies, and UI experiments
+/backups/
+/.uns-recovery-*/
+/Uns-UI-Experiment/
+/Nw ui/
+/experiments/
+
+# Standalone side mod, maintained separately from UNS
+/cstrifiky/
+/docs/CSTRIFIKY.md
+
+# Loose downloaded archives and release artifacts in the workspace root
+# Keep the Gradle wrapper JAR and intentional source/resource assets trackable.
+/*.jar
+/*.zip
+/*.7z
+/*.rar
+/*.tar
+/*.tar.gz
+/*.tgz
+/*.xip
+/*.ipa
+/*.apk
+/*.exe
+/*.msi
+/downloads/
+/artifacts/

@@ -64,6 +64,9 @@ abstract class StatusPacketMixin {
             VisualFeatures.actionBar(packet.content().getString());
             MetalDetectorSolver.actionBar(packet.content().getString());
         }
-        else MiningFeatures.puzzlerChat(packet.content().getString());
+        else {
+            MiningFeatures.puzzlerChat(packet.content().getString());
+            MetalDetectorSolver.chat(packet.content().getString());
+        }
     }
 }

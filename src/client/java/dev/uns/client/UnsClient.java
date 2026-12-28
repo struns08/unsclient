@@ -36,11 +36,16 @@ public final class UnsClient implements ClientModInitializer {
             (stack,context,flag,lines)->EnchantDescriptionHider.modify(stack,lines));
         net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback.EVENT.register(
             (stack,context,flag,lines)->HotmHelper.tooltip(stack,lines));
+        net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback.EVENT.register(
+            (stack,context,flag,lines)->ItemInfoTooltips.modify(stack,lines));
         SackValueHud.init();
         CraftHelper.init();
         ItemSearchChests.init();
         InventoryTerminalButton.init();
         TreasureChestSolver.init();
+        MetalDetectorSolver.init();
+        MiningAreaOverlays.init();
+        dev.uns.client.kuudra.KuudraRuntime.init();
         ForgeAlerts.init();
         EntityGlow.init();
         net.minecraft.client.renderer.RenderPipelines.register(CustomFontAtlases.SMOOTH_TEXT);

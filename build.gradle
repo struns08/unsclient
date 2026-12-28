@@ -53,3 +53,7 @@ java {
 tasks.named('build') {
     dependsOn ':updater:build'
 }
+tasks.named('sourcesJar') {
+    from('licenses') { into 'META-INF/licenses' }
+    from('THIRD_PARTY_NOTICES.md') { into 'META-INF' }
+}
