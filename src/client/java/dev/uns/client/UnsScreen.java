@@ -2859,8 +2859,8 @@ public final class UnsScreen extends Screen {
                 boolean card=UnsClient.STATS.flag("dropCard",true);
                 rows.add(toggleRow("On-screen alerts","Display matching rare drops using the selected style.",card,
                     ()->{UnsClient.STATS.setFlag("dropCard",!card);DropAlerts.displayChanged();}));
-                rows.add(choicesRow("Display style","Title replaces the drop card with item text and its total value in parentheses.",new String[]{"Notification card","Title"},UnsClient.STATS.option("dropDisplayMode",0,2),i->{UnsClient.STATS.setOption("dropDisplayMode",i);DropAlerts.displayChanged();}));
-                if(UnsClient.STATS.option("dropDisplayMode",0,2)==1) {
+                rows.add(choicesRow("Display style","Title replaces the drop card with item text and its total value in parentheses.",new String[]{"Notification card","Title"},UnsClient.STATS.option("dropDisplayMode",1,2),i->{UnsClient.STATS.setOption("dropDisplayMode",i);DropAlerts.displayChanged();}));
+                if(UnsClient.STATS.option("dropDisplayMode",1,2)==1) {
                     rows.add(choicesRow("Title price","Value the full quantity shown in the title.",new String[]{"NPC sell","Bazaar instant sell"},UnsClient.STATS.option("dropPriceSource",0,2),i->{UnsClient.STATS.setOption("dropPriceSource",i);DropAlerts.displayChanged();}));
                     boolean animated=UnsClient.STATS.flag("dropTitleAnimation",true);
                     rows.add(toggleRow("Animate drop titles","Fade and slide in with a soft pop, then fade upward when the title expires.",animated,()->UnsClient.STATS.setFlag("dropTitleAnimation",!animated)));
@@ -3270,7 +3270,7 @@ public final class UnsScreen extends Screen {
             }
             case 21 -> {
                 endTextEdit();
-                UnsClient.STATS.setOption("dropDisplayMode",0);UnsClient.STATS.setOption("dropPriceSource",0);UnsClient.STATS.setFlag("dropTitleAnimation",true);UnsClient.STATS.setFlag("dropCardAnimation",true);DropAlerts.displayChanged();
+                UnsClient.STATS.setOption("dropDisplayMode",1);UnsClient.STATS.setOption("dropPriceSource",0);UnsClient.STATS.setFlag("dropTitleAnimation",true);UnsClient.STATS.setFlag("dropCardAnimation",true);DropAlerts.displayChanged();
                 UnsClient.STATS.setOption("dropMinimumRarity",0);UnsClient.STATS.setTextOption("dropIgnoreItems","");
                 UnsClient.STATS.setOption("dropDuration",1);UnsClient.STATS.setOption("dropSize",0);
                 UnsClient.STATS.setFlag("dropSound",true);UnsClient.STATS.setFlag("dropCard",true);

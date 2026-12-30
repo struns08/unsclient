@@ -271,6 +271,9 @@ public final class ClientExtrasVerification {
         equal(DropRecordRules.parse("Party > Player: RARE DROP! Core","3v4s").isEmpty(),true,"player drop imitation ignored");
         equal(DropRecordRules.parse("RARE REWARD! Other found Gemstone!","3v4s").isEmpty(),true,"other player's reward ignored");
         equal(DropRecordRules.magicFind("No bonus here"),"","no fabricated Magic Find");
+        equal(DropRecordRules.magicFind("RARE DROP! Goblin Egg (+74✯ Magic Find)"),"+74% Magic Find","Hypixel star bonus becomes a percentage");
+        equal(DropRecordRules.magicFind("§b(+55.5§r✯ Magic Find)"),"+55.5% Magic Find","formatted decimal Magic Find bonus");
+        equal(RareDropTitle.caption(net.minecraft.network.chat.Component.literal("Goblin Egg"),1,"74% Magic Find",net.minecraft.network.chat.Component.literal(" "+RareDropTitle.earnedPriceCaption(1000d))).getString(),"Goblin Egg (74% Magic Find) (+1,000 coins)","title order is item then Magic Find then earned coins");
         equal(RareDropTitle.earnedPriceCaption(4000d),"(+4,000 coins)","earned coins use plus inside parentheses");
         equal(RareDropTitle.earnedPriceCaption(null),"(Price unavailable)","unpriced title remains explicit");
         var logRecord=new RareDropLog.Entry(12345,"GLACITE_JEWEL","Glacite Jewel",2,4000d,"NPC sell","+123% Magic Find","DWARVEN_MINES");

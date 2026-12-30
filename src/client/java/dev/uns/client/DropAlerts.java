@@ -61,7 +61,7 @@ public final class DropAlerts {
         String key=detail.toLowerCase(Locale.ROOT);
         Component display=counted?Component.literal(raw.substring(0,raw.indexOf('!')+1)+" "+detail+bonus):message.copy();
         ItemStack item=itemStack(message,detail);
-        if(UnsClient.STATS.option("dropDisplayMode",0,2)==1) {
+        if(UnsClient.STATS.option("dropDisplayMode",1,2)==1) {
             NotificationHud.clearDrops();
             RareDropTitle.show(key,detail,item,Math.max(1,amount),duration,DropRecordRules.magicFind(raw));
         } else {
@@ -113,7 +113,7 @@ public final class DropAlerts {
 
     public static void preview() {
         displayChanged();
-        if(UnsClient.STATS.option("dropDisplayMode",0,2)==1) {
+        if(UnsClient.STATS.option("dropDisplayMode",1,2)==1) {
             UnsClient.STATS.setFlag("dropCard",true);
             var item=tech.thatgravyboat.skyblockapi.api.repo.apis.SkyBlockItemsRepo.INSTANCE.getItemStackOrDefault("GLACITE_JEWEL");
             RareDropTitle.show("preview","Glacite Jewel",item,2,(UnsClient.STATS.option("dropDuration",1,4)+1)*1000,"+123% Magic Find");

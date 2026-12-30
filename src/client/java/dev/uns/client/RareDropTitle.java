@@ -52,28 +52,31 @@ final class RareDropTitle {
     static String earnedPriceCaption(Double value) {
         return value==null?priceCaption(null):"(+"+priceCaption(value).substring(1);
     }
+    static Component caption(Component item,long amount,String find,Component value) {
+        var text=Component.empty();
+        if(amount>1) text.append(Component.literal(amount+"x ").withColor(0xffffff));
+        text.append(item);
+        if(!find.isEmpty()) text.append(Component.literal(" ("+find+")").withColor(0x55ffff));
+        return text.append(value);
+    }
     static void render(GuiGraphicsExtractor g) {render(g,false);}
     static void renderScreenPreview(GuiGraphicsExtractor g) {if(key.equals("preview")) render(g,true);}
     private static void render(GuiGraphicsExtractor g,boolean preview) {
         if(key.isEmpty()) return;
-        if(!UnsClient.STATS.flag("dropAlerts",false) || !UnsClient.STATS.flag("dropCard",true) || UnsClient.STATS.option("dropDisplayMode",0,2)!=1) {clear();return;}
+        if(!UnsClient.STATS.flag("dropAlerts",false) || !UnsClient.STATS.flag("dropCard",true) || UnsClient.STATS.option("dropDisplayMode",1,2)!=1) {clear();return;}
         var mc=Minecraft.getInstance();
         if(mc.player==null || !SkyblockContext.onSkyblock(mc)) {clear();return;}
         if(mc.gui.screen()!=null && !preview || mc.gui.hud.isHidden() || CompletedCommission.titleVisible()) return;
         long now=System.currentTimeMillis();if(start==0) start=now;if(animationStart==0) animationStart=now;
         if(now-start>=duration) {clear();return;}
         HudStyle.use(21);
-        var title=Component.empty();
-        if(count>1) title.append(Component.literal(count+"x ").withColor(0xffffff));
-        title.append(name);
-        if(!magicFind.isEmpty()) title.append(Component.literal(" ("+magicFind+")").withColor(0x55ffff));
         boolean bazaar=UnsClient.STATS.option("dropPriceSource",0,2)==1;
         if(now-quoteAt>=500) {
             Double value=totalPrice(itemId,count,bazaar);
             price=Component.literal(" "+earnedPriceCaption(value)).withColor(value==null?0xaaaaaa:0xffaa00);
             quoteAt=now;
         }
-        title.append(price);
+        var title=caption(name,count,magicFind,price);
         float size=1+.5f*UnsClient.STATS.option("dropSize",0,4);
         float titleScale=Math.min(2.4f*size,(g.guiWidth()-24f)/Math.max(1,mc.font.width(HudFont.styled(title))));
         int y=Math.round(g.guiHeight()*.37f);

@@ -6,10 +6,10 @@ import java.util.regex.Pattern;
 final class DropRecordRules {
     record Drop(String name,long count,String magicFind) {}
     private static final Pattern DROP=Pattern.compile("^(?:(?:RARE|VERY RARE|CRAZY RARE|INSANE) (?:DROP|REWARD)|PET DROP|RARE CROP)!\\s*(.+)$");
-    private static final Pattern MF=Pattern.compile("(?i)([+]?[\\d,.]+%?)\\s+Magic Find");
+    private static final Pattern MF=Pattern.compile("(?i)([+]?[\\d,.]+)\\s*[%✯✦★]?\\s+Magic Find");
     private static final Pattern BONUS=Pattern.compile("(?i)\\s*\\([^)]*(?:magic find|pet luck)[^)]*\\)\\s*$");
     static String magicFind(String text) {
-        var match=MF.matcher(text.replaceAll("§.",""));return match.find()?match.group(1)+" Magic Find":"";
+        var match=MF.matcher(text.replaceAll("§.",""));return match.find()?match.group(1)+"% Magic Find":"";
     }
     static Optional<Drop> parse(String raw,String username) {
         String text=SlayerMessages.clean(raw);var match=DROP.matcher(text);if(!match.matches()) return Optional.empty();

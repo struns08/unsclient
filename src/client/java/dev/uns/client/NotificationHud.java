@@ -135,7 +135,7 @@ final class NotificationHud {
         for(var iterator=notices.iterator();iterator.hasNext();) {
             Notice notice=iterator.next();
             boolean disabled=notice.dropKey!=null && (!UnsClient.STATS.flag("dropAlerts",false)
-                || !UnsClient.STATS.flag("dropCard",true) || UnsClient.STATS.option("dropDisplayMode",0,2)!=0);
+                || !UnsClient.STATS.flag("dropCard",true) || UnsClient.STATS.option("dropDisplayMode",1,2)!=0);
             boolean waiting=notice.dropKey!=null && notice.entranceStart==0;
             if(disabled || !waiting && now-notice.start>=notice.duration) {iterator.remove();notice.close();}
         }
