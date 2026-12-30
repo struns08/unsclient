@@ -33,6 +33,7 @@ abstract class StatusPacketMixin {
     @Inject(method="handleParticleEvent",at=@At("HEAD"),cancellable=true)
     private void uns$chestParticle(ClientboundLevelParticlesPacket packet,CallbackInfo ci) {
         if(Minecraft.getInstance().isSameThread()) {
+            dev.uns.client.FishingHotspots.particle(packet);
             DungeonManager.particle(packet);
             if(DungeonManager.hideParticles()) {ci.cancel();return;}
             TreasureChestSolver.particle(packet);
@@ -43,6 +44,7 @@ abstract class StatusPacketMixin {
     @Inject(method="handleSoundEvent",at=@At("HEAD"),cancellable=true)
     private void uns$chestSound(ClientboundSoundPacket packet,CallbackInfo ci) {
         if(Minecraft.getInstance().isSameThread()) {
+            if(dev.uns.client.EtherwarpOverlay.sound(packet)) {ci.cancel();return;}
             if(DungeonManager.sound(packet) || Diana.mute(packet)) {ci.cancel();return;}
             TreasureChestSolver.sound(packet);
             dev.uns.client.QuickFish.onSound(packet);
@@ -65,6 +67,7 @@ abstract class StatusPacketMixin {
             MetalDetectorSolver.actionBar(packet.content().getString());
         }
         else {
+            dev.uns.client.Slayers.chat(packet.content().getString());
             MiningFeatures.puzzlerChat(packet.content().getString());
             MetalDetectorSolver.chat(packet.content().getString());
         }

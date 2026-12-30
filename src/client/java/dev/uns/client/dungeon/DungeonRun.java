@@ -6,9 +6,11 @@ import static dev.uns.client.dungeon.DungeonManager.*;
 import java.util.*;
 import java.util.regex.Pattern;
 import net.minecraft.client.Minecraft;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
 import tech.thatgravyboat.skyblockapi.api.data.MayorPerks;
 
 final class DungeonRun {
@@ -61,7 +63,7 @@ final class DungeonRun {
     }
     static void local(String text) {
         var p=Minecraft.getInstance().player;
-        if(p!=null) p.sendSystemMessage(Component.literal("[UNS] "+text).withColor(0x66ddff));
+        if(p!=null) DungeonChat.add(Component.literal("[UNS] "+text).withColor(0x66ddff));
     }
     static void update(Minecraft mc) {
         if(finished) return;
@@ -171,8 +173,14 @@ final class DungeonRun {
         if(on("architectNotifier") && player!=null && (s.startsWith("PUZZLE FAIL!") ||
             s.startsWith("[STATUE] Oruo the Omniscient:") && s.contains("chose the wrong"))) {
             title("Puzzle failed!");
-            player.sendSystemMessage(Component.literal("[UNS] Get Architect's First Draft").withColor(0xffbb55)
-                .withStyle(style->style.withClickEvent(new ClickEvent.RunCommand("/gfs ARCHITECT_FIRST_DRAFT 1"))));
+            DungeonChat.add(Component.literal(" ").withStyle(ChatFormatting.GOLD));
+            DungeonChat.add(Component.empty()
+                .append(Component.literal("[UNS] ").withStyle(ChatFormatting.DARK_PURPLE))
+                .append(Component.literal("CLICK HERE to grab Architect's First Draft from sacks!").withStyle(ChatFormatting.GOLD))
+                .withStyle(style->style.withBold(true).withUnderlined(true)
+                    .withClickEvent(new ClickEvent.RunCommand("/gfs ARCHITECT_FIRST_DRAFT 1"))
+                    .withHoverEvent(new HoverEvent.ShowText(Component.literal("Get 1 Architect's First Draft from sacks")))));
+            DungeonChat.add(Component.literal(" ").withStyle(ChatFormatting.GOLD));
         }
         return !filtered(s);
     }

@@ -1,0 +1,259 @@
+package dev.vy.betterpv.client;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import dev.vy.betterpv.client.api.BetterPvApiEndpoint;
+import dev.vy.betterpv.client.api.BetterPvSessionAuth;
+import dev.vy.betterpv.client.api.ProtectedGet;
+import dev.vy.announcements.SharedAnnouncements;
+import dev.vy.betterpv.client.api.HypixelApiClient;
+import dev.vy.betterpv.http.VyrivHttp;
+import java.net.URI;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.loader.api.FabricLoader;
+import net.fabricmc.loader.api.ModContainer;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.client.multiplayer.resolver.ServerAddress;
+import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
+
+/**
+ * The first Vyaddons mod to initialize claims the combined update notice for the session.
+ * BetterPV also consumes the announcement metadata when it owns that check.
+ */
+public final class VyaddonsUpdateChecker {
+	private static final String SELF = "betterpv";
+	private static final Duration TIMEOUT = Duration.ofSeconds(3);
+	private static final long NOTIFICATION_DELAY_NANOS = TimeUnit.SECONDS.toNanos(10);
+	private static final int METADATA_LIMIT_BYTES = 96 * 1024;
+	private static final int HEADER_COLOR = 0xAAAAAA;
+	private static final int UP_TO_DATE_COLOR = 0x55FF55;
+	private static final int DISCORD_COLOR = 0x5865F2;
+	public static final String DISCORD_URL = "https://discord.gg/PFfhe9MWnr";
+	private static final List<Target> TARGETS = List.of(
+		new Target("betterpv", "BetterPV", "https://modrinth.com/mod/betterpv", 0xC9A7FF),
+		new Target("drt", "DRT", "https://modrinth.com/mod/drt", 0xFF8A8A)
+	);
+
+	private static CompletableFuture<List<Result>> pending;
+	private static HypixelJoin hypixelJoin;
+	private static boolean shown;
+
+	private VyaddonsUpdateChecker() {
+	}
+
+	public static void initialize() {
+		boolean ownsCheck = dev.vy.updater.UpdateManifest.claimReserved(System.getProperties(), SELF);
+		List<Result> installed = new ArrayList<>();
+		for (Target target : TARGETS) {
+			Optional<ModContainer> mod = FabricLoader.getInstance().getModContainer(target.modId());
+			if (mod.isEmpty()) {
+				continue;
+			}
+			String installedVersion = mod.get().getMetadata().getVersion().getFriendlyString();
+			installed.add(new Result(target, installedVersion, null));
+		}
+		if (installed.isEmpty()) {
+			return;
+		}
+		CompletableFuture<JsonObject> metadata = ownsCheck ? fetchMetadata(dev.vy.updater.UpdateManifest.startupPath()) : null;
+		if (ownsCheck) dev.vy.updater.SharedUpdaterV3.initialize(metadata);
+		SharedAnnouncements.initialize(SELF, metadata, VyaddonsUpdateChecker::publicAnnouncements, VyaddonsUpdateChecker::privateAnnouncements);
+		if (metadata != null) pending = metadata.thenApply(VyaddonsUpdateChecker::parseVersions).thenApply(versions -> installed.stream()
+			.map(result -> new Result(
+				result.target(),
+				result.installed(),
+				versions == null ? null : versions.get(result.target().modId())
+			))
+			.toList());
+		if (ownsCheck) {
+			ClientPlayConnectionEvents.JOIN.register((listener, sender, client) -> {
+				var server = listener.getServerData();
+				if (server != null && isHypixelAddress(server.ip)) {
+					hypixelJoin = new HypixelJoin(listener, System.nanoTime());
+				}
+			});
+			ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> {
+				if (hypixelJoin != null && hypixelJoin.listener() == listener) hypixelJoin = null;
+			});
+		}
+		ClientTickEvents.END_CLIENT_TICK.register(VyaddonsUpdateChecker::tick);
+	}
+
+	private static boolean isHypixelAddress(String address) {
+		String host = ServerAddress.parseString(address).getHost().toLowerCase(Locale.ROOT);
+		if (host.endsWith(".")) host = host.substring(0, host.length() - 1);
+		return host.equals("hypixel.net") || host.endsWith(".hypixel.net");
+	}
+
+	private static void tick(Minecraft client) {
+		if (shown || pending == null || !pending.isDone() || client.player == null || client.level == null || client.gui == null) {
+			return;
+		}
+		if (hypixelJoin == null || hypixelJoin.listener() != client.getConnection()
+			|| !hypixelJoin.listener().isAcceptingMessages()
+			|| System.nanoTime() - hypixelJoin.joinedAt() < NOTIFICATION_DELAY_NANOS) {
+			return;
+		}
+		shown = true;
+		if (dev.vy.updater.SharedUpdaterV3.hasSignedUpdates()) return;
+		for (Component line : buildLines(pending.join())) {
+			client.player.sendSystemMessage(line);
+		}
+	}
+
+	private static HttpResponse<String> publicAnnouncements(String etag) {
+		var response = fetchMetadataResponse("/v1/updates/announcements", etag).join();
+		return response != null && response.statusCode() == 404 ? fetchMetadataResponse("/v1/updates", null).join() : response;
+	}
+
+	private static String privateAnnouncements() {
+		try {
+			return ProtectedGet.loadCatalog(BetterPvApiEndpoint.base().resolve("/hypixel/announcements"), TIMEOUT, BetterPvSessionAuth.requestScope());
+		} catch (Exception ignored) { return null; }
+	}
+
+	static HttpRequest metadataRequest(URI base, String path, String etag) {
+		HttpRequest.Builder request = VyrivHttp.updateRequest(base.resolve(path))
+			.timeout(path.contains("manifest=1") ? Duration.ofSeconds(25) : TIMEOUT)
+			.header("Accept", "application/json")
+			.GET();
+		if (etag != null) request.header("If-None-Match", etag);
+		return request.build();
+	}
+
+	static CompletableFuture<JsonObject> fetchMetadata(String path) {
+		return fetchMetadataResponse(path, null).thenApply(VyaddonsUpdateChecker::parseMetadata);
+	}
+
+	static CompletableFuture<HttpResponse<String>> fetchMetadataResponse(String path, String etag) {
+		try {
+			HttpRequest request = metadataRequest(BetterPvApiEndpoint.base(), path, etag);
+			var pendingResponse = HypixelApiClient.http().sendAsync(request,
+				HttpResponse.BodyHandlers.limiting(VyrivHttp.textBody(), path.contains("manifest=1") ? 300_000 : METADATA_LIMIT_BYTES));
+			return pendingResponse.copy().orTimeout(path.contains("manifest=1") ? 25 : TIMEOUT.toSeconds(), TimeUnit.SECONDS).handle((response, failure) -> {
+				if (failure != null) pendingResponse.cancel(true);
+				return failure == null ? response : null;
+			});
+		} catch (RuntimeException exception) {
+			return CompletableFuture.completedFuture(null);
+		}
+	}
+
+	static JsonObject parseMetadata(HttpResponse<String> response) {
+		if (response == null || response.statusCode() != 200) return null;
+		try {
+			JsonElement parsed = JsonParser.parseString(response.body());
+			return parsed instanceof JsonObject root ? root : null;
+		} catch (RuntimeException ignored) {
+			return null;
+		}
+	}
+
+	private static Map<String, String> parseVersions(JsonObject root) {
+		if (root == null) return null;
+		Map<String, String> versions = new HashMap<>();
+		for (Target target : TARGETS) {
+			JsonElement entry = root.get(target.modId());
+			if (entry == null || !entry.isJsonObject()) continue;
+			JsonElement version = entry.getAsJsonObject().get("version");
+			if (version != null && version.isJsonPrimitive() && version.getAsJsonPrimitive().isString()) {
+				versions.put(target.modId(), version.getAsString());
+			}
+		}
+		return versions.isEmpty() ? null : versions;
+	}
+
+	private static List<Component> buildLines(List<Result> results) {
+		List<Result> outdated = new ArrayList<>();
+		boolean unknown = false;
+		for (Result result : results) {
+			Integer cmp = result.latest() == null ? null : compareVersions(result.installed(), result.latest());
+			if (cmp == null) {
+				unknown = true;
+			} else if (cmp < 0) {
+				outdated.add(result);
+			}
+		}
+		if (outdated.isEmpty() && unknown) {
+			return List.of();
+		}
+		List<Component> lines = new ArrayList<>();
+		lines.add(Component.literal("Vyaddons update checker:").withColor(HEADER_COLOR));
+		if (outdated.isEmpty()) {
+			lines.add(Component.literal("All up to date :)").withColor(UP_TO_DATE_COLOR));
+		}
+		for (Result result : outdated) {
+			lines.add(outdatedLine(result));
+		}
+		lines.add(discordLine());
+		return lines;
+	}
+
+	private static Component discordLine() {
+		return Component.literal("Join the discord!").setStyle(Style.EMPTY
+			.withColor(DISCORD_COLOR)
+			.withBold(true)
+			.withClickEvent(new ClickEvent.OpenUrl(URI.create(DISCORD_URL)))
+			.withHoverEvent(new HoverEvent.ShowText(Component.literal("Open the Vyaddons Discord"))));
+	}
+
+	private static Component outdatedLine(Result result) {
+		Target target = result.target();
+		MutableComponent button = Component.literal("[Update]").setStyle(Style.EMPTY
+			.withColor(target.color())
+			.withBold(true)
+			.withClickEvent(new ClickEvent.OpenUrl(URI.create(target.modrinthUrl())))
+			.withHoverEvent(new HoverEvent.ShowText(Component.literal("Open " + target.label() + " on Modrinth"))));
+		return Component.literal(target.label() + " new version available (" + displayVersion(result.installed())
+				+ " -> " + displayVersion(result.latest()) + ") ")
+			.withColor(target.color())
+			.append(button);
+	}
+
+	static String displayVersion(String raw) {
+		String normalized = normalizeVersion(raw);
+		int plus = normalized.indexOf('+');
+		return plus >= 0 ? normalized.substring(0, plus) : normalized;
+	}
+
+	// Strips whitespace and a leading "v"; installed versions also carry "+<mc version>" build metadata.
+	static String normalizeVersion(String raw) {
+		String value = raw == null ? "" : raw.trim();
+		if (value.startsWith("v") || value.startsWith("V")) {
+			value = value.substring(1).trim();
+		}
+		return value;
+	}
+
+	/** Numeric comparison ("1.0.10" > "1.0.9"). Null when either side isn't a plain dotted version. */
+	static Integer compareVersions(String installedRaw, String latestRaw) {
+		return dev.vy.updater.UpdateManifest.compareVersions(installedRaw, latestRaw);
+	}
+
+	private record Target(String modId, String label, String modrinthUrl, int color) {
+	}
+
+	private record Result(Target target, String installed, String latest) {
+	}
+
+	private record HypixelJoin(ClientPacketListener listener, long joinedAt) {
+	}
+}

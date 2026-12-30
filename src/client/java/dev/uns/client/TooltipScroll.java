@@ -14,6 +14,9 @@ import net.minecraft.resources.Identifier;
 
 /** Scroll state for any overflowing tooltip on the current screen. */
 public final class TooltipScroll {
+    static final int MODULE=99;
+    static boolean enabled() {return UnsClient.STATS.flag("tooltipScrolling",true);}
+    static float moved(float current,double amount,int maximum,int step) {return (float)Math.clamp(current-amount*step,0,maximum);}
     private static Screen screen;
     private static int fingerprint;
     private static float offset;
@@ -25,13 +28,13 @@ public final class TooltipScroll {
         screen=current;active=false;maximum=0;
     }
     public static boolean scroll(Screen current,double amount) {
-        if(!active || screen!=current || amount==0 || maximum<=0) return false;
-        offset=Math.max(0,Math.min(maximum,offset-(float)amount*24));
+        if(!enabled() || !active || screen!=current || amount==0 || maximum<=0) return false;
+        offset=moved(offset,amount,maximum,12+UnsClient.STATS.option("tooltipScrollStep",12,49));
         return true;
     }
     public static boolean render(GuiGraphicsExtractor g,Font font,List<ClientTooltipComponent> lines,
             int mouseX,int mouseY,ClientTooltipPositioner positioner,Identifier style,boolean extra) {
-        if(screen==null || Minecraft.getInstance().gui.screen()!=screen) return false;
+        if(!enabled() || screen==null || Minecraft.getInstance().gui.screen()!=screen) {offset=0;active=false;return false;}
         Ui.theme(UnsClient.STATS.option("uiTheme",Ui.DEFAULT_THEME,Ui.THEMES.length));
         int w=0,h=extra && lines.size()!=1?0:-2;
         int[] hash={1};
@@ -51,11 +54,13 @@ public final class TooltipScroll {
         active=true;maximum=h-viewport;offset=Math.max(0,Math.min(maximum,offset));
         var position=positioner.positionTooltip(g.guiWidth(),g.guiHeight(),mouseX,mouseY,w,viewport);
         int x=Math.max(6,Math.min(g.guiWidth()-w-6,position.x()));
-        int y=10;
-        TooltipRenderUtil.extractTooltipBackground(g,x,y,w,viewport,style);
-        g.enableScissor(Math.max(0,x-1),y-1,Math.min(g.guiWidth(),x+w+1),y+viewport+1);
+        int y=10-Math.round(offset);
+        // Move the entire native tooltip, including its border, rather than
+        // clipping its contents into a newly invented scrolling panel.
+        TooltipRenderUtil.extractTooltipBackground(g,x,y,w,h,style);
+        g.enableScissor(0,0,g.guiWidth(),g.guiHeight());
         try {
-            int top=y-Math.round(offset),localY=top;
+            int top=y,localY=top;
             for(int i=0;i<lines.size();i++) {
                 var line=lines.get(i);line.extractText(g,font,x,localY);
                 localY+=line.getHeight(font)+(extra && i==0?2:0);
@@ -66,12 +71,6 @@ public final class TooltipScroll {
                 localY+=line.getHeight(font)+(extra && i==0?2:0);
             }
         } finally {g.disableScissor();}
-        int thumb=Math.max(12,viewport*viewport/h);
-        int thumbY=y+Math.round((viewport-thumb)*offset/maximum);
-        if(x+w+4<g.guiWidth()) {
-            g.fill(x+w+1,y,x+w+3,y+viewport,Ui.alpha(Ui.BORDER_HI,.38f));
-            g.fill(x+w+1,thumbY,x+w+3,thumbY+thumb,Ui.ACCENT);
-        }
         return true;
     }
 }

@@ -76,7 +76,8 @@ public final class Slayers {
     private static Type quest;
     private static int tier=-1,ticks;
     private static boolean spawned;
-    private static long spawnTime,noticeUntil,iceSince;
+    private static long spawnTime,noticeUntil,iceSince,lastQuestSeen;
+    private static Object slayerWorld;
     private static String notice="",lastIndicator="";
     private static final Set<UUID> seenMinis=new HashSet<>();
     private static final Map<BlockPos,Long> beacons=new HashMap<>();
@@ -122,12 +123,13 @@ public final class Slayers {
             || !locationEnabled(client)) {
             reset();hideFinishedQuest=false;unbrokenEffigies.clear();healNow=false;return;
         }
+        if(slayerWorld!=client.level) {reset();hideFinishedQuest=false;slayerWorld=client.level;}
         updateRift(client);
         Type next=null;int nextTier=-1;boolean nextSpawn=false,nextFinished=false;
         for(String line:SkyblockContext.scoreboardLines(client)) {
             String normalized=line.toLowerCase(Locale.ROOT);
             if(normalized.equals("slay the boss!")) nextSpawn=true;
-            if(normalized.contains("slayer quest complete") || normalized.contains("slayer boss slain")
+            if(SlayerMessages.completed(line) || normalized.contains("slayer quest complete") || normalized.contains("slayer boss slain")
                 || normalized.contains("claim slayer xp") || normalized.contains("claim the slayer xp")
                 || normalized.contains("slayer quest") && (normalized.contains("complete")
                     || normalized.contains("slain") || normalized.contains("finished") || normalized.contains("claim")
@@ -144,9 +146,12 @@ public final class Slayers {
             }
         }
         if(nextFinished) {
+            completeEncounter(client,true,false);
             hideFinishedQuest=true;bossStand=null;bossMob=null;spawned=false;outlines.clear();
             return;
         }
+        if(next!=null) lastQuestSeen=System.currentTimeMillis();
+        else if(spawnTime>0 && System.currentTimeMillis()-lastQuestSeen<1500) {next=quest;nextTier=tier;nextSpawn=spawned;}
         if(next==null) {
             if(quest!=null) reset();
             hideFinishedQuest=false;
@@ -156,7 +161,7 @@ public final class Slayers {
         if(next!=quest || nextTier!=tier) {reset();quest=next;tier=nextTier;}
         if(quest==null) return;
         boolean trackedBoss=bossStand!=null && bossStand.isAlive() && !bossStand.getName().getString().endsWith(" 0❤");
-        if(nextSpawn && !spawned) {spawnTime=System.currentTimeMillis();if(flag("bossAlert",true)) announce("SLAYER BOSS SPAWNED",0xffff5555);}
+        if(nextSpawn && !spawned && spawnTime==0) {spawnTime=System.currentTimeMillis();if(flag("bossAlert",true)) announce("SLAYER BOSS SPAWNED",0xffff5555);}
         if(!nextSpawn && spawned && !trackedBoss) {bossStand=null;bossMob=null;current=maxHealth=0;lastIndicator="";beacons.clear();laserUntil=0;}
         spawned=nextSpawn || trackedBoss;
         if(++ticks%3!=0) return;
@@ -188,8 +193,10 @@ public final class Slayers {
         seenMinis.clear();seenMinis.addAll(nearbyMinis);
         if(found!=null && !spawned) {
             spawned=true;
-            spawnTime=System.currentTimeMillis();
-            if(flag("bossAlert",true)) announce("SLAYER BOSS SPAWNED",0xffff5555);
+            if(spawnTime==0) {
+                spawnTime=System.currentTimeMillis();
+                if(flag("bossAlert",true)) announce("SLAYER BOSS SPAWNED",0xffff5555);
+            }
         }
         bossStand=found;bossMob=found==null?null:nearest(client,found);
         if(bossMob!=null && flag("bossGlow",true)) outlines.put(bossMob,highlightColor());
@@ -367,11 +374,17 @@ public final class Slayers {
             g.fill(slot.x,slot.y,slot.x+16,slot.y+16,0x6655ff55);
     }
     public static void chat(String raw) {
+        if(ActualGameChat.isPlayerMessage(raw)) return;
         var client=Minecraft.getInstance();
         if(client.player==null || !UnsClient.STATS.flag("slayer",false) || !SkyblockContext.onSkyblock(client)
             || !locationEnabled(client)) return;
-        String s=raw.strip();
+        String s=SlayerMessages.clean(raw);
+        if(slayerWorld!=client.level) {reset();hideFinishedQuest=false;slayerWorld=client.level;}
         if(s.contains("SLAYER QUEST STARTED!")) hideFinishedQuest=false;
+        if(SlayerMessages.spawned(s) && quest!=null && spawnTime==0) {
+            spawnTime=System.currentTimeMillis();spawned=true;hideFinishedQuest=false;
+            if(flag("bossAlert",true)) announce("SLAYER BOSS SPAWNED",0xffff5555);
+        }
         var xp=XP.matcher(s);
         if(xp.matches()) {
             String key="slayerXp."+xp.group(1);
@@ -379,10 +392,15 @@ public final class Slayers {
             UnsClient.STATS.save();
         }
         String lower=s.toLowerCase(Locale.ROOT);
-        boolean killed=lower.contains("boss slain") || lower.contains("slayer quest complete");
-        boolean failed=lower.contains("slayer quest failed") || lower.contains("slayer quest has been cancelled");
+        boolean killed=SlayerMessages.completed(s);
+        boolean failed=SlayerMessages.failed(s);
+        completeEncounter(client,killed,failed);
+        if(s.startsWith("SLAYER MINI-BOSS") && flag("miniAlert",true)) announce("SLAYER MINI-BOSS",0xffff5555);
+    }
+    private static void completeEncounter(Minecraft client,boolean killed,boolean failed) {
+        if((!killed && !failed) || hideFinishedQuest) return;
         if(killed && spawnTime>0 && flag("timer",true) && quest!=null) {
-            long ms=System.currentTimeMillis()-spawnTime;
+            long ms=Math.max(1,System.currentTimeMillis()-spawnTime);
             String key="slayerBest."+quest.boss+"."+tier;
             long best;
             try {best=Long.parseLong(UnsClient.STATS.textOption(key,"0"));} catch(NumberFormatException ex) {best=0;}
@@ -398,12 +416,13 @@ public final class Slayers {
             client.player.sendSystemMessage(ChatMessages.divider());
             if(best==0 || pb) {UnsClient.STATS.setTextOption(key,Long.toString(ms));UnsClient.STATS.save();}
         }
-        if((killed && flag("callKill",false) || failed && flag("callFail",true)) && quest!=TYPES.get(5))
+        if(quest!=null && (killed && flag("callKill",false) || failed && flag("callFail",true)) && quest!=TYPES.get(5))
             client.player.sendSystemMessage(ChatMessages.prefix().append(Component.literal("Click to call Maddox")
                 .withStyle(style->style.withColor(ChatFormatting.AQUA).withClickEvent(new ClickEvent.RunCommand("/call slayer")))));
         if(killed || failed) {spawnTime=0;bossStand=null;bossMob=null;outlines.clear();combatXpProgress=combatXpAverage=0;combatXpSamples=0;spawned=false;hideFinishedQuest=true;}
-        if(s.startsWith("SLAYER MINI-BOSS") && flag("miniAlert",true)) announce("SLAYER MINI-BOSS",0xffff5555);
+        current=maxHealth=0;shieldHits=-1;shieldMax=0;beacons.clear();laserUntil=0;hadBeacon=false;healNow=false;lastIndicator="";
     }
+
     public static void actionBar(String raw) {
         if(quest==null || spawned || hideFinishedQuest || !UnsClient.STATS.flag("slayer",false)
             || !SkyblockContext.onSkyblock(Minecraft.getInstance()) || !locationEnabled(Minecraft.getInstance())) return;

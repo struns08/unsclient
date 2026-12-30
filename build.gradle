@@ -24,12 +24,18 @@ loom {
     }
 }
 dependencies {
+    include implementation(project(':profile-viewer'))
     minecraft "com.mojang:minecraft:${minecraft_version}"
     implementation "net.fabricmc:fabric-loader:${loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
     include implementation("net.azureaaron:hm-api:1.0.5+26.3")
     include implementation("net.azureaaron:render-chest:2.0.0+26.3")
     include implementation("tech.thatgravyboat:skyblock-api:${skyblock_api_version}")
+    // Enchantment lookups expose repo-lib types. The API already bundles it
+    // at runtime; expose that same nested JAR to Java without bundling twice.
+    compileOnly files(zipTree("libs/maven/tech/thatgravyboat/skyblock-api/${skyblock_api_version}/skyblock-api-${skyblock_api_version}.jar").matching {
+        include 'META-INF/jars/repo-lib-*.jar'
+    })
     compileOnly files("libs/fabric-language-kotlin-1.14.4+kotlin.2.5.0.jar")
     compileOnly files("libs/kotlin-stdlib-2.5.0.jar")
 }
@@ -54,6 +60,8 @@ tasks.named('build') {
     dependsOn ':updater:build'
 }
 tasks.named('sourcesJar') {
+    from(project(':profile-viewer').file('src/main/java'))
+    from(project(':profile-viewer').file('src/main/resources')) { exclude 'fabric.mod.json', 'betterpv.mixins.json' }
     from('licenses') { into 'META-INF/licenses' }
     from('THIRD_PARTY_NOTICES.md') { into 'META-INF' }
 }

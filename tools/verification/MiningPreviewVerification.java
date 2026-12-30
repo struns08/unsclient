@@ -46,6 +46,35 @@ public final class MiningPreviewVerification {
         equal(spread(CENTER,1,128,p->p.getY()>=CENTER.getY()).blocks().size(),5,"foot-protection candidate filter");
         equal(spread(CENTER,0,0,p->true).blocks().size(),1,"invalid depth/limit safely bounded");
 
+        var cache=new SpreadPreviewCache();long now=1_000_000_000L;
+        equal(cache.needsRefresh(CENTER,"settings",now),true,"initial preview requires rebuild");
+        cache.rebuilt(CENTER,"settings",now);
+        equal(cache.needsRefresh(CENTER,"settings",now+1),false,"unchanged frame reuses candidate calculation");
+        equal(cache.needsRefresh(CENTER.offset(1,0,0),"settings",now+1),true,"new crosshair block updates without waiting for a tick");
+        equal(cache.needsRefresh(CENTER,"other family",now+1),true,"same-position resource changes update immediately");
+        cache.changed(CENTER.offset(1,0,0));
+        equal(cache.needsRefresh(CENTER,"settings",now+1),true,"a mined neighbor invalidates the preview");
+        for(int i=0;i<100;i++) cache.changed(CENTER.offset(1,0,0));
+        cache.rebuilt(CENTER,"settings",now+1);
+        equal(cache.needsRefresh(CENTER,"settings",now+2),false,"block-update burst coalesces into one rebuild");
+        cache.changed(CENTER.offset(4,0,0));
+        equal(cache.needsRefresh(CENTER,"settings",now+2),true,"maximum depth candidate change invalidates");
+        cache.rebuilt(CENTER,"settings",now+2);
+        cache.changed(CENTER.offset(5,0,0));
+        equal(cache.needsRefresh(CENTER,"settings",now+3),false,"unrelated world changes do not force rebuilding");
+        equal(cache.needsRefresh(CENTER,"settings",now+100_000_002),true,"fallback catches other world changes within 100ms");
+        cache.clear();
+        equal(cache.needsRefresh(CENTER,"settings",now+3),true,"world/menu reset invalidates identical coordinates");
+        var mutable=CENTER.mutable();cache.rebuilt(mutable,"settings",now);mutable.move(3,0,0);
+        equal(cache.needsRefresh(CENTER,"settings",now+1),false,"cache retains an immutable target coordinate");
+        var vein=new HashSet<BlockPos>(List.of(CENTER,CENTER.offset(1,0,0),CENTER.offset(2,0,0)));
+        equal(spread(CENTER,4,128,vein::contains).blocks().size(),2,"connected vein initially highlighted");
+        vein.remove(CENTER.offset(1,0,0));cache.changed(CENTER.offset(1,0,0));
+        equal(cache.needsRefresh(CENTER,"settings",now+1),true,"breaking a bridge forces immediate traversal");
+        equal(spread(CENTER,4,128,vein::contains).blocks().size(),0,"removed bridge clears previously connected highlights");
+        cache.rebuilt(CENTER,"settings",now);cache.changed(CENTER);
+        equal(cache.needsRefresh(CENTER,"settings",now+1),true,"breaking primary target invalidates highlight");
+
         net.minecraft.SharedConstants.tryDetectVersion();
         net.minecraft.server.Bootstrap.bootStrap();
         var regen=MiningPreviewBlocks.Scope.REGENERATING;

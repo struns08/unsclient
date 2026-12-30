@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "betterpv",
+  "version": "1.4.1-larp.1+26.3",
+  "name": "Larp Profile Viewer",
+  "description": "BetterPV profile viewer port, integrated with Larp Client under permission confirmed by the workspace owner.",
+  "authors": ["Vy", "Vyriv", "Larp Client integration"],
+  "license": "All Rights Reserved",
+  "environment": "client",
+  "entrypoints": {"main": ["dev.vy.betterpv.BetterPV"], "client": ["dev.vy.betterpv.client.BetterPVClient"]},
+  "mixins": ["betterpv.mixins.json"],
+  "depends": {"fabricloader": ">=0.20.1", "minecraft": "26.3", "java": ">=25", "fabric-api": "*"}
+}

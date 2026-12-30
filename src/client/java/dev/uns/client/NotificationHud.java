@@ -21,6 +21,7 @@ final class NotificationHud {
         private long dropCount=1;
         private float scale;
         private long start;
+        private long entranceStart;
         private final DashboardTexture texture=new DashboardTexture("screen_notice_"+nextTextureId++);
         private final SmoothCanvas canvas=new SmoothCanvas();
         private String textureKey="";
@@ -57,7 +58,7 @@ final class NotificationHud {
         long now=System.currentTimeMillis();
         for(var iterator=notices.iterator();iterator.hasNext();) {
             Notice notice=iterator.next();
-            if(key.equals(notice.dropKey) && now-notice.start<notice.duration) {
+            if(key.equals(notice.dropKey) && (notice.entranceStart==0 || now-notice.start<notice.duration)) {
                 iterator.remove();
                 notice.dropCount=notice.dropCount>Long.MAX_VALUE-amount?Long.MAX_VALUE:notice.dropCount+amount;
                 notice.message=message.copy();
@@ -74,6 +75,11 @@ final class NotificationHud {
         notice.dropKey=key;
         notice.dropCount=amount;
         notices.addLast(notice);
+    }
+    static void clearDrops() {
+        for(var iterator=notices.iterator();iterator.hasNext();) {
+            Notice notice=iterator.next();if(notice.dropKey!=null) {iterator.remove();notice.close();}
+        }
     }
 
     static void show(String title,String detail) {
@@ -110,7 +116,8 @@ final class NotificationHud {
     }
 
     static void preview() {
-        previewUntil=System.currentTimeMillis()+3000;
+        long now=System.currentTimeMillis();previewUntil=now+3000;
+        PREVIEW_NOTICE.start=PREVIEW_NOTICE.entranceStart=now;PREVIEW_NOTICE.duration=3000;
     }
 
     static void render(GuiGraphicsExtractor graphics,DeltaTracker delta) {
@@ -127,7 +134,10 @@ final class NotificationHud {
         }
         for(var iterator=notices.iterator();iterator.hasNext();) {
             Notice notice=iterator.next();
-            if(now-notice.start>=notice.duration) {iterator.remove();notice.close();}
+            boolean disabled=notice.dropKey!=null && (!UnsClient.STATS.flag("dropAlerts",false)
+                || !UnsClient.STATS.flag("dropCard",true) || UnsClient.STATS.option("dropDisplayMode",0,2)!=0);
+            boolean waiting=notice.dropKey!=null && notice.entranceStart==0;
+            if(disabled || !waiting && now-notice.start>=notice.duration) {iterator.remove();notice.close();}
         }
         List<Notice> visible=new ArrayList<>(notices.reversed());
         List<Notice> eventNotices=visible.stream().filter(n->styleModule(title(n.message))==23).toList();
@@ -149,7 +159,6 @@ final class NotificationHud {
         long now=System.currentTimeMillis();
         if(now>=previewUntil) return;
         PREVIEW_NOTICE.scale=requestedScale();
-        PREVIEW_NOTICE.start=now-300;
         var bounds=HudLayout.bounds(6,graphics.guiWidth(),graphics.guiHeight(),previewWidth(),previewHeight());
         draw(graphics,bounds,List.of(PREVIEW_NOTICE),now,previewWidth());
     }
@@ -158,13 +167,13 @@ final class NotificationHud {
         Ui.theme(UnsClient.STATS.option("uiTheme",Ui.DEFAULT_THEME,Ui.THEMES.length));
         long now=System.currentTimeMillis();
         PREVIEW_NOTICE.scale=requestedScale();
-        PREVIEW_NOTICE.start=now-300;
+        PREVIEW_NOTICE.start=PREVIEW_NOTICE.entranceStart=now-300;
         draw(graphics,bounds,List.of(PREVIEW_NOTICE),now,previewWidth());
     }
 
     static int previewWidth() { return panelWidth(List.of(PREVIEW_NOTICE)); }
     static int previewHeight() { return panelHeight(1); }
-    static void closePreview() { PREVIEW_NOTICE.close(); FUEL_SAMPLE.close(); EVENT_SAMPLE.close(); }
+    static void closePreview() {previewUntil=0;PREVIEW_NOTICE.entranceStart=0;PREVIEW_NOTICE.close();FUEL_SAMPLE.close();EVENT_SAMPLE.close();}
 
     private static String title(Component message) {
         String raw=message.getString().replaceAll("§.","").strip();
@@ -233,19 +242,26 @@ final class NotificationHud {
         boolean motion=UnsClient.STATS.flag("uiAnimations",true);
         for(Notice notice:visible) {
             HudStyle.use(styleModule(title(notice.message)));
-            float scale=notice.scale*layoutScale;
+            boolean rareDrop=notice.dropKey!=null || notice==PREVIEW_NOTICE;
+            if(rareDrop && notice.entranceStart==0) notice.start=notice.entranceStart=now;
+            float restingScale=notice.scale*layoutScale;
             float age=now-notice.start;
             float enter=motion?Math.min(1,age/220f):1,exit=motion?Math.min(1,(notice.duration-age)/350f):1;
-            int alpha=Math.max(1,(int)(255*Math.min(enter,exit)));
+            var frame=DropTitleMotion.at(now-notice.entranceStart,notice.duration-(long)age,
+                UnsClient.STATS.flag("dropCardAnimation",true));
+            float opacity=rareDrop?frame.alpha():Math.min(enter,exit);
+            float scale=restingScale*(rareDrop?frame.scale():1);
+            int alpha=Math.max(1,Math.round(255*opacity));
+            if(rareDrop && opacity<.02f) {yOffset+=(CARD_HEIGHT+7)*restingScale;continue;}
             String heading=title(notice.message);
             Component line=detail(notice);
             int cardWidth=cardWidth(notice);
             int accent=Ui.ACCENT;
             prepareTexture(notice,cardWidth,accent);
             float x=bounds.x()+bounds.width()/2f-cardWidth*scale/2;
-            float y=bounds.y()+yOffset-8*scale*(1-enter);
+            float y=bounds.y()+yOffset+(rareDrop?frame.y()*restingScale:-8*scale*(1-enter));
             notice.texture.draw(graphics,Math.round(x),Math.round(y),
-                Math.round(cardWidth*scale),Math.round(CARD_HEIGHT*scale));
+                Math.round(cardWidth*scale),Math.round(CARD_HEIGHT*scale),rareDrop?opacity:1f);
             var pose=graphics.pose();pose.pushMatrix();pose.translate(x,y);pose.scale(scale,scale);
             Component headingText=HudFont.bold(heading);
             HudFont.draw(graphics,font,headingText,HudStyle.TITLE_X,9,(alpha<<24)|(accent&0xffffff),false);
@@ -253,7 +269,7 @@ final class NotificationHud {
             else graphics.item(notice.stack,7,HEADER_HEIGHT+3);
             HudFont.draw(graphics,font,line,31,HEADER_HEIGHT+6,(alpha<<24)|0xffffff,true);
             pose.popMatrix();
-            yOffset+=(CARD_HEIGHT+7)*scale;
+            yOffset+=(CARD_HEIGHT+7)*restingScale;
         }
     }
 

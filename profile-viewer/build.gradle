@@ -1,0 +1,11 @@
+plugins { id 'net.fabricmc.fabric-loom' }
+version = '1.4.1-larp.1+26.3'
+group = 'dev.uns.integrations'
+base { archivesName = 'uns-profile-viewer' }
+dependencies {
+    minecraft "com.mojang:minecraft:${rootProject.minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${rootProject.loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${rootProject.fabric_api_version}"
+}
+tasks.withType(JavaCompile).configureEach { options.release = 25 }
+java { withSourcesJar() }

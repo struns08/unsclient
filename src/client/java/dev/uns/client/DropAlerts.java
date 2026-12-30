@@ -22,7 +22,9 @@ public final class DropAlerts {
 
     public static void chat(Component message,boolean overlay) {
         var client=Minecraft.getInstance();
-        if(overlay || !UnsClient.STATS.flag("dropAlerts",false) || !SkyblockContext.onSkyblock(client)) return;
+        if(overlay || !SkyblockContext.onSkyblock(client)) return;
+        RareDropLog.chat(message);
+        if(!UnsClient.STATS.flag("dropAlerts",false)) return;
         String raw=message.getString().replaceAll("§.","").strip();
         var match=DROP.matcher(raw);
         if(match.matches()) {
@@ -42,9 +44,12 @@ public final class DropAlerts {
         if(!UnsClient.STATS.flag("dropCard",true)) return;
         int duration=(UnsClient.STATS.option("dropDuration",1,4)+1)*1000;
         String detail=raw.substring(raw.indexOf('!')+1).strip();
+        String rewardPrefix=client.getUser().getName()+" found ";
+        if(detail.startsWith(rewardPrefix)) detail=detail.substring(rewardPrefix.length()).strip();
         String bonus="";
         var bonusMatcher=DROP_BONUS.matcher(detail);
         if(bonusMatcher.find()) { bonus=detail.substring(bonusMatcher.start()); detail=detail.substring(0,bonusMatcher.start()).strip(); }
+        if(detail.startsWith("(") && detail.endsWith(")")) detail=detail.substring(1,detail.length()-1).strip();
         long amount=1;
         var prefix=QUANTITY_PREFIX.matcher(detail);
         var suffix=QUANTITY_SUFFIX.matcher(detail);
@@ -55,8 +60,14 @@ public final class DropAlerts {
         } catch(NumberFormatException ignored) { amount=1; }
         String key=detail.toLowerCase(Locale.ROOT);
         Component display=counted?Component.literal(raw.substring(0,raw.indexOf('!')+1)+" "+detail+bonus):message.copy();
-        NotificationHud.showDrop(display,itemStack(message),duration,key,Math.max(1,amount));
-        playSound();
+        ItemStack item=itemStack(message,detail);
+        if(UnsClient.STATS.option("dropDisplayMode",0,2)==1) {
+            NotificationHud.clearDrops();
+            RareDropTitle.show(key,detail,item,Math.max(1,amount),duration,DropRecordRules.magicFind(raw));
+        } else {
+            RareDropTitle.clear();NotificationHud.showDrop(display,item,duration,key,Math.max(1,amount));
+        }
+        if(UnsClient.STATS.flag("dropSound",true)) playSound();
     }
 
     private static boolean passesFilters(int rarity,String item) {
@@ -69,7 +80,7 @@ public final class DropAlerts {
         return true;
     }
 
-    private static ItemStack itemStack(Component message) {
+    static ItemStack itemStack(Component message,String detail) {
         ItemStack[] found={ItemStack.EMPTY};
         message.visit((style,part)->{
             if(found[0].isEmpty() && style.getHoverEvent() instanceof HoverEvent.ShowItem item)
@@ -77,6 +88,11 @@ public final class DropAlerts {
             return java.util.Optional.empty();
         },net.minecraft.network.chat.Style.EMPTY);
         if(!found[0].isEmpty()) return found[0];
+        String id=tech.thatgravyboat.skyblockapi.api.repo.apis.SkyBlockItemsRepo.INSTANCE.getIdByName(detail);
+        if(id!=null && !id.isBlank()) {
+            ItemStack item=tech.thatgravyboat.skyblockapi.api.repo.apis.SkyBlockItemsRepo.INSTANCE.getItemStackOrDefault(id);
+            if(!item.isEmpty()) return item;
+        }
 
         String text=message.getString().replaceAll("§.","").strip().toLowerCase(Locale.ROOT);
         int separator=text.indexOf('!');
@@ -96,7 +112,12 @@ public final class DropAlerts {
     }
 
     public static void preview() {
-        NotificationHud.preview();
+        displayChanged();
+        if(UnsClient.STATS.option("dropDisplayMode",0,2)==1) {
+            UnsClient.STATS.setFlag("dropCard",true);
+            var item=tech.thatgravyboat.skyblockapi.api.repo.apis.SkyBlockItemsRepo.INSTANCE.getItemStackOrDefault("GLACITE_JEWEL");
+            RareDropTitle.show("preview","Glacite Jewel",item,2,(UnsClient.STATS.option("dropDuration",1,4)+1)*1000,"+123% Magic Find");
+        } else NotificationHud.preview();
         if(UnsClient.STATS.flag("dropSound",true)) playSound();
     }
 
@@ -107,7 +128,9 @@ public final class DropAlerts {
 
     public static void render(GuiGraphicsExtractor graphics,DeltaTracker delta) {
         NotificationHud.render(graphics,delta);
+        RareDropTitle.render(graphics);
     }
+    static void displayChanged() {RareDropTitle.clear();NotificationHud.clearDrops();NotificationHud.closePreview();}
 
     static int previewWidth() { return NotificationHud.previewWidth(); }
     static int previewHeight() { return NotificationHud.previewHeight(); }

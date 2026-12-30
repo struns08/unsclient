@@ -17,6 +17,7 @@ abstract class FreelookMouseMixin {
     @WrapOperation(method="turnPlayer",at=@At(value="INVOKE",
         target="Lnet/minecraft/client/player/LocalPlayer;turn(DD)V"))
     private void uns$mouseLook(LocalPlayer player,double dx,double dy,Operation<Void> original) {
+        if(dev.uns.client.MouseLock.active()) return;
         if(Freelook.controlsView()) Freelook.turn(dx,dy);
         else original.call(player,dx,dy);
     }

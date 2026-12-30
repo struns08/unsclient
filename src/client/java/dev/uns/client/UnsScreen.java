@@ -76,6 +76,22 @@ public final class UnsScreen extends Screen {
     private interface RowDraw { void draw(float x,float y,float w,float h); }
 
     private boolean moduleEnabled(int i) {
+        if(i==87) return EtherwarpOverlay.enabled();
+        if(i==88) return UnsClient.STATS.flag("confirmDisconnect",false);
+        if(i==89) return CommandKeybinds.enabled();
+        if(i==90) return MouseLock.enabled();
+        if(i==SweepOverlay.MODULE) return SweepOverlay.enabled();
+        if(i==TreeRegrowth.MODULE) return TreeRegrowth.enabled();
+        if(i==EquipmentReminders.MODULE) return EquipmentReminders.enabled();
+        if(i==ForagingTracker.MODULE) return ForagingTracker.enabled();
+        if(i==ChatWaypoints.MODULE) return ChatWaypoints.enabled();
+        if(i==RareDropLog.MODULE) return RareDropLog.enabled();
+        if(i==SlayerSessionSummary.MODULE) return SlayerSessionSummary.enabled();
+        if(i==FishingHotspots.MODULE) return FishingHotspots.enabled();
+        if(i==TooltipScroll.MODULE) return TooltipScroll.enabled();
+        if(i==RescueSolver.MODULE) return RescueSolver.enabled();
+        if(i==PlayerProfileViewer.MODULE) return PlayerProfileViewer.enabled();
+        if(i==GlowingEnchants.MODULE) return GlowingEnchants.enabled();
         if(i==MiningAreaOverlays.SPREAD_MODULE) return MiningAreaOverlays.spreadEnabled();
         if(i==MiningAreaOverlays.PICKOBULUS_MODULE) return MiningAreaOverlays.pickobulusEnabled();
         if(i==ItemInfoTooltips.MODULE) return ItemInfoTooltips.enabled();
@@ -195,6 +211,7 @@ public final class UnsScreen extends Screen {
         for(int i=0;i<MODULE_NAMES.length;i++) mask=31*mask+(moduleEnabled(i)?1:0);
         sig.append('|').append(mask);
         if(dialog==8) sig.append(CrystalSharing.status());
+        if(dialog==49) sig.append(LtrClient.status()).append(LtrClient.optedIn());
         String signature=sig.toString();
 
         boolean opening=openT<1;
@@ -232,6 +249,7 @@ public final class UnsScreen extends Screen {
                 }
             }
             NotificationHud.renderScreenPreview(graphics);
+            RareDropTitle.renderScreenPreview(graphics);
         }
     }
     private int chartIndex() {
@@ -646,7 +664,7 @@ public final class UnsScreen extends Screen {
         "Puzzler Solver","Commission HUD","Powder HUD","Crystal Hollows Minimap","Auto Clicker",
         "Experimentation Solver","Block Breaking Particles","Ghost Outline","Fancy Bars",
         "Item Rarity","Hide Player in Third Person","Ability Ready","Custom Glow","Freelook","Hide Player Fire","Slayer Assist","Rare Drop Alerts",
-        "Ability Cooldown HUD","Event Alerts","Forge Reminder","Fire Sale Alerts","","Fuel Notifications","Zealot Outline","Hide XP Balls","","Sack Notifications","Completed Commission","Sack Value","Party Assist","Copy Message","Metal Detector Solver","Item Search","Commission Highlight","Fishing Timer","Storage Preview","Treasure Chest Solver","Pet Display","Quick Fish","Grab Crafted Items from Sacks","Drill Lore Cleanup","HOTM Helper","Custom Profit Tracker","Crafting Helper","Secret Stuff","Forge Timer","Hide Enchant Descriptions","Player Glow","Zoom","Fullbright","Held Item Visuals","Custom Hotbar","Custom Chat","Custom Font","Run Overview","Custom Outline","Programmable Farmer","Red Sand/Mycelium Farmer","Picture in Picture","Diana","Slot Swapping",
+        "Ability Cooldown HUD","Event Alerts","Forge Reminder","Fire Sale Alerts","","Fuel Notifications","Zealot Outline","Hide XP Balls","","Sack Notifications","Completed Commission","Sack Value","Party Assist","Copy Message","Metal Detector Solver","Item Search","Commission Highlight","Fishing Timer","Storage Preview","Treasure Chest Solver","Pet Display","Quick Fish","Grab Crafted Items from Sacks","Drill Lore Cleanup","HOTM Helper","Custom Profit Tracker","Crafting Helper","Secret Stuff","Forge Timer","Hide Enchant Descriptions","Player Glow","Zoom","Fullbright","Viewmodels","Custom Hotbar","Custom Chat","Custom Font","Run Overview","Custom Outline","Programmable Farmer","Red Sand/Mycelium Farmer","Picture in Picture","Diana","Slot Swapping",
         "Dungeon Map",
         "Dungeon Secrets",
         "Room Puzzles",
@@ -667,7 +685,23 @@ public final class UnsScreen extends Screen {
         "Kuudra",
         "Item Info",
         "Mining Spread Overlay",
-        "Pickobulus Area"
+        "Pickobulus Area",
+        "Etherwarp Overlay",
+        "Confirm Disconnect",
+        "Command Keybinds",
+        "Mouse Lock",
+        "Sweep Overlay",
+        "Tree Regrowth Timer",
+        "Equipment Presets Reminder",
+        "Foraging Session Tracker",
+        "Chat Waypoints",
+        "Rare-drop Collection Log",
+        "Slayer Session Summary",
+        "Fishing",
+        "Scrollable Tooltips",
+        "Rescue Solver",
+        "Player Profile Viewer",
+        "Glowing Enchants"
     };
     private static final String[] MODULE_DESCRIPTIONS={
         "",
@@ -713,7 +747,7 @@ public final class UnsScreen extends Screen {
         "Preview synced backpacks and Ender Chest pages in the Storage menu.",
         "Marks the lock-picking spot on Crystal Hollows treasure chests.",
         "Shows your equipped pet, level and XP progress in a movable HUD card.",
-        "Reels in and recasts on XP pickup sounds and tracks session catches.",
+        "Reels in and recasts on fishing dings and tracks session catches. Disabled inside Kuudra; works on the Crimson Isle.",
         "Adds a clickable chat action after Supercrafting an item stored in your sacks.",
         "Condenses drill tooltip lore into installed tank, engine and upgrade module lines.",
         "Shows HOTM perk levels, total powder progress and upgrade costs in the menu.",
@@ -753,10 +787,26 @@ public final class UnsScreen extends Screen {
         "Review observed clears, secrets, deaths and room visits by player.",
         "Save layouts, browse runs and compare floor statistics and graphs.",
         "Save new rooms, add signatures and manage personal room data.",
-        "NoFrills Kuudra hitbox, supplies, Fresh Tools, crate priority, shop and loot helpers.",
+        "Larp Client Kuudra hitbox, supplies, Fresh Tools, crate priority, shop and loot helpers.",
         "Add Bazaar buy, Bazaar sell, NPC sell and museum donation status below item lore.",
         "Preview connected possible Mining Spread targets around the block you aim at.",
-        "Preview which blocks Pickobulus is predicted to break using Skyblocker's simulation."
+        "Preview which blocks Pickobulus is predicted to break using Larp Client's simulation.",
+        "Larp Client's Etherwarp landing preview, validity checks and optional sound feedback.",
+        "Ask for confirmation before leaving a server with the Disconnect button.",
+        "Bind keys to run configured commands once per press.",
+        "Toggle mouse-look with a configurable key. Resets when you change world.",
+        "Preview connected logs your foraging Sweep is predicted to chop.",
+        "Mark locally chopped trees with an estimated regrowth countdown.",
+        "Remind you to equip your saved pet, armor and equipment for an activity.",
+        "Track session wood gains, XP per hour and NPC or Bazaar sell value.",
+        "Add clickable chat coordinate buttons and temporary, dismissible waypoints.",
+        "Keep a profile-specific history of rare drops, their times and recorded sell values.",
+        "Track bosses slain, average fight time, observed quest payments and Slayer drop value.",
+        "Fill fishing hotspots with their observed particle colors and highlight the circle edge.",
+        "Scroll long tooltips upward or downward without changing their native design.",
+        "Larp Client's Crimson Isle Rescue Mission agent navigation and colored hostage parkour route.",
+        "View player profiles, skills, inventories, pets, progression and more with Larp Client.",
+        "Animate max-level enchantments with rainbow text and highlight the tier below in gold."
     };
     private static final String[] MODULE_ICONS={"clock","pin","flag","user","search","cube","hud","bolt","map","cursor",
         "wand","sparkle","eye","bar","star","user","bell","target","eye","flame","sword","gem","clock","calendar","anvil","gem","bell","bolt","eye","eye","lock","bell","check","gem","user","layers","search","search","check","clock","cube","lock","star","fish","package","wrench","gem","bar","cube","star","anvil","layers","user","search","sparkle","wand","hud","bell","layers","clock","target","keyboard","map","hud","target","layers",
@@ -769,16 +819,16 @@ public final class UnsScreen extends Screen {
         "user",
         "package",
         "sparkle",
-        "hud","lock","target","cube","search","user","bar","wrench","target","gem","layers","target"
+        "hud","lock","target","cube","search","user","bar","wrench","target","gem","layers","target","target","check","keyboard","lock","layers","clock","user","bar","pin","gem","sword","fish","layers","map","user","sparkle"
     };
     // Card order follows how features are used together. IDs stay stable for saved settings.
     private static final int[][] MODULE_GROUPS={
-        {37,40,33,48,34,35,1,42,39,54,11,49}, // General: storage, social, trackers, display
+        {101,37,40,33,48,34,89,35,95,88,93,1,42,96,98,39,94,54,11,49}, // General: storage, social, trackers, display
         {6,2,3,7,46,8},                     // Mining: commissions, progression, navigation
-        {20,28,83},                          // Combat
-        {47,44,45,18,15,9,43,61,62,64,65},              // Utility: inventory, camera, input
-        {4,5,36,41,10},                  // Solvers: mining tasks and experimentation
-        {56,13,57,58,50,55,53,14,84,51,85,86,38,60,17,52,12,19,29,63}, // Visuals: HUD, view, items, highlights
+        {20,97,28,83},                          // Combat
+        {47,44,45,18,90,15,9,43,61,62,64,65},              // Utility: inventory, camera, input
+        {4,5,36,41,100,10},                  // Solvers: mining tasks, Rescue and experimentation
+        {56,13,57,58,50,55,53,14,84,51,102,99,85,86,91,92,87,38,60,17,52,12,19,29,63}, // Visuals: HUD, view, items, highlights
         {32,16,22,27,24,21,31,23,25},       // Notifications: mining, drops, events
         DungeonTools.GROUPS,                 // Dungeons
         {37}                                // Custom
@@ -861,6 +911,22 @@ public final class UnsScreen extends Screen {
     private void toggleModule(int index) {
         if(DungeonTools.isModule(index)) DungeonTools.toggle(index);
         else switch(index) {
+            case 87 -> UnsClient.STATS.setFlag("etherwarpOverlay",!EtherwarpOverlay.enabled());
+            case 88 -> UnsClient.STATS.setFlag("confirmDisconnect",!moduleEnabled(index));
+            case 89 -> UnsClient.STATS.setFlag("commandShortcuts",!CommandKeybinds.enabled());
+            case 90 -> UnsClient.STATS.setFlag("mouseLock",!MouseLock.enabled());
+            case 91 -> UnsClient.STATS.setFlag("sweepOverlay",!SweepOverlay.enabled());
+            case 92 -> UnsClient.STATS.setFlag("treeRegrowth",!TreeRegrowth.enabled());
+            case 93 -> UnsClient.STATS.setFlag("equipmentReminders",!EquipmentReminders.enabled());
+            case 94 -> {UnsClient.STATS.setFlag("foragingTracker",!ForagingTracker.enabled());ForagingTracker.reset();}
+            case 95 -> {UnsClient.STATS.setFlag("chatWaypoints",!ChatWaypoints.enabled());ChatWaypoints.clear(false);}
+            case 96 -> UnsClient.STATS.setFlag("rareDropLog",!RareDropLog.enabled());
+            case 97 -> {UnsClient.STATS.setFlag("slayerSessionSummary",!SlayerSessionSummary.enabled());SlayerSessionSummary.reset();}
+            case 98 -> {UnsClient.STATS.setFlag("fishingHelpers",!FishingHotspots.enabled());FishingHotspots.clear();}
+            case 99 -> UnsClient.STATS.setFlag("tooltipScrolling",!TooltipScroll.enabled());
+            case 100 -> {UnsClient.STATS.setFlag("rescueSolver",!RescueSolver.enabled());RescueSolver.reset();}
+            case 101 -> UnsClient.STATS.setFlag("playerProfileViewer",!PlayerProfileViewer.enabled());
+            case 102 -> UnsClient.STATS.setFlag("glowingEnchants",!GlowingEnchants.enabled());
             case 85 -> UnsClient.STATS.setFlag("miningSpreadOverlay",!MiningAreaOverlays.spreadEnabled());
             case 86 -> UnsClient.STATS.setFlag("pickobulusArea",!MiningAreaOverlays.pickobulusEnabled());
             case 84 -> UnsClient.STATS.setFlag("itemPriceTooltips",!ItemInfoTooltips.enabled());
@@ -2318,7 +2384,7 @@ public final class UnsScreen extends Screen {
         for(String id:sounds.stream().skip(soundOffset*8L).limit(8).toList())
             rows.add(actionRow(id,"Set as notification sound.","Select",false,()->UnsClient.STATS.setTextOption("diana.sound",id)));
     }
-    private static final Set<Integer> HUD_DESIGN_MODULES=Set.of(4,5,6,7,8,13,16,20,21,22,23,25,27,32,33,36,37,39,42,43,47,48,50,64,83);
+    private static final Set<Integer> HUD_DESIGN_MODULES=Set.of(4,5,6,7,8,13,16,20,21,22,23,25,27,32,33,36,37,39,42,43,47,48,50,64,83,94,95,96,97);
     private List<Row> dialogRows(int index) {
         List<Row> rows=new ArrayList<>();
         if(HUD_DESIGN_MODULES.contains(index) && (index!=64 || dialogPage==0))
@@ -2330,9 +2396,84 @@ public final class UnsScreen extends Screen {
             return rows;
         }
         switch(index) {
-            case 85,86 -> miningPreviewRows(rows,index);
+            case 87 -> etherwarpRows(rows);
+            case 88 -> rows.add(noteRow("Manual disconnect confirmation","Adds a confirmation to the pause menu's Disconnect button.","Connection errors and server kicks continue to use Minecraft's normal handling."));
+            case 89 -> shortcutRows(rows);
+            case 90 -> {
+                rows.add(moduleKeyRow(UnsClient.mouseLockKey,"Mouse Lock key","Press once to lock mouse-look, and again to unlock."));
+                boolean garden=UnsClient.STATS.flag("mouseLockGardenOnly",true);
+                rows.add(toggleRow("Garden only","Larp Client only activates mouse lock in the Garden when this is enabled.",garden,()->UnsClient.STATS.setFlag("mouseLockGardenOnly",!garden)));
+            }
+            case 85,86,91 -> miningPreviewRows(rows,index);
+            case 92 -> {
+                rows.add(noteRow("Estimated regrowth","Only your locally chopped trees are marked. Sweep cuts are grouped into one nearby marker.","Timers are estimates (~). They disappear when logs return; observed regrowth can calibrate later estimates."));
+                rows.add(stepSlider("treeRegrowthSeconds","Fallback timer","Used until this wood has an observed regrowth time.",55,596,i->(i+5)+" seconds"));
+                boolean learn=UnsClient.STATS.flag("treeRegrowthLearn",true);
+                rows.add(toggleRow("Learn observed regrowth times","Use observed return times separately for each island and wood type.",learn,()->UnsClient.STATS.setFlag("treeRegrowthLearn",!learn)));
+                rows.add(colorRow("Marker color","treeRegrowthColor",5));
+                rows.add(stepSlider("treeRegrowthRange","Display range","Only render nearby tree timers.",48,113,i->(i+16)+"m"));
+                rows.add(actionRow("Active markers","Clear current markers.","Clear",false,TreeRegrowth::reset));
+            }
+            case 93 -> equipmentPresetRows(rows);
+            case 96 -> {
+                rows.add(noteRow("Recorded rare drops","Logs server rare-drop messages even when on-screen drop alerts are disabled.","History is saved separately for each SkyBlock profile. Prices are captured when the item drops; unknown prices stay unknown."));
+                rows.add(choicesRow("Recorded price","Choose how new log entries are valued.",new String[]{"NPC sell","Bazaar instant sell"},UnsClient.STATS.option("rareDropLogPrice",0,2),i->UnsClient.STATS.setOption("rareDropLogPrice",i)));
+                rows.add(actionRow("Collection log","Browse saved drops and search by item name. Also available with /uns drops.","Open log",true,()->net.minecraft.client.Minecraft.getInstance().gui.setScreen(new RareDropLogScreen(this))));
+            }
+            case 97 -> {
+                rows.add(noteRow("Slayer session","Boss kills and fight times are tracked independently of Slayer Assist.","Tracks base Slayer materials plus reported rare drops. Quest costs use observed purse payments and auto-slayer bank messages; unobserved payments are marked."));
+                rows.add(choicesRow("Drop value","Price new Slayer drops using the selected source.",new String[]{"NPC sell","Bazaar instant sell"},UnsClient.STATS.option("slayerSessionPrice",0,2),i->UnsClient.STATS.setOption("slayerSessionPrice",i)));
+                boolean background=UnsClient.STATS.flag("slayerSessionBackground",true);
+                rows.add(toggleRow("HUD background","Show the current HUD design behind session statistics.",background,()->UnsClient.STATS.setFlag("slayerSessionBackground",!background)));
+                rows.add(actionRow("Position and size","Move or resize the Slayer session HUD.","HUD editor",false,this::openHudEditor));
+                rows.add(actionRow("Current session","Clear this session's kills, times, costs and drop value.","Reset session",false,SlayerSessionSummary::reset));
+            }
+            case 98 -> {
+                rows.add(noteRow("Hotspot overlay","Highlights confirmed fishing hotspots using their ring particle colors.","A hotspot's label establishes its center; several matching ring particles establish its radius. It clears when the hotspot despawns or the world changes."));
+                boolean fill=UnsClient.STATS.flag("fishingHotspotFill",true),outline=UnsClient.STATS.flag("fishingHotspotOutline",true);
+                rows.add(toggleRow("Fill hotspot circle","Add a transparent surface inside the observed particle ring.",fill,()->UnsClient.STATS.setFlag("fishingHotspotFill",!fill)));
+                rows.add(toggleRow("Outline circle","Draw the edge in the same observed particle color.",outline,()->UnsClient.STATS.setFlag("fishingHotspotOutline",!outline)));
+                rows.add(stepSlider("fishingHotspotOpacity","Fill opacity","Transparency of the hotspot surface. Default: 80%.",FishingHotspots.DEFAULT_OPACITY,76,i->(i+5)+"%"));
+                rows.add(actionRow("Detected hotspots","Clear cached centers and radius observations.","Reset",false,FishingHotspots::clear));
+            }
+            case 99 -> rows.add(stepSlider("tooltipScrollStep","Scroll speed","Wheel down moves an oversized tooltip up; wheel up moves it back. Hovering a different item resets its position.",12,49,i->(i+12)+" pixels"));
+            case 100 -> {
+                rows.add(noteRow("Rescue Mission","Open the Rescue quest at the Quest Board to read its tier, then talk to the recruiter and Undercover Agent.","Mage A-D and Barbarian A-D/S variants are included. Mage S-rank has no route data."));
+                boolean agent=UnsClient.STATS.flag("rescueAgentPath",true),hostage=UnsClient.STATS.flag("rescueHostagePath",true),chroma=UnsClient.STATS.flag("rescueChroma",true);
+                rows.add(toggleRow("Agent path","Navigate to your faction's Undercover Agent.",agent,()->UnsClient.STATS.setFlag("rescueAgentPath",!agent)));
+                rows.add(toggleRow("Hostage path","Show colored platforms and connecting lines through the rescue parkour.",hostage,()->UnsClient.STATS.setFlag("rescueHostagePath",!hostage)));
+                rows.add(choicesRow("Faction","Automatic reads your current faction from the game. Select manually if it has not synced yet.",new String[]{"Automatic","Barbarian","Mage"},UnsClient.STATS.option("rescueFaction",0,3),i->UnsClient.STATS.setOption("rescueFaction",i)));
+                rows.add(choicesRow("S-rank variant","Choose the Barbarian S-rank parkour route.",new String[]{"1","2"},UnsClient.STATS.option("rescueVariant",0,2),i->UnsClient.STATS.setOption("rescueVariant",i)));
+                rows.add(stepSlider("rescueLookAhead","Look ahead","How many steps ahead to show. A moving platform previews the next step.",1,10,i->Integer.toString(i+1)));
+                rows.add(toggleRow("Rainbow color","Animate the original rainbow platform colors on a four-second cycle.",chroma,()->UnsClient.STATS.setFlag("rescueChroma",!chroma)));
+                if(!chroma) rows.add(textListRow("rescueSolidColor","Single color","Eight-digit ARGB hex; the first two digits control opacity.","3C0000FF","Example: 3C0000FF (original translucent blue)"));
+                rows.add(actionRow("Parkour progress","Restart the current route after getting stuck.","Reset progress",false,RescueSolver::resetProgress));
+            }
+            case 101 -> {
+                rows.add(noteRow("Player Profile Viewer","Use /pv [player] [page] or /uns pv [player] [page]. Running either without a name opens your own profile.","Profiles require an online Minecraft session and the profile service. Hidden API data remains unavailable."));
+                rows.add(actionRow("Your profile","Open your skills, progression, inventories and profile tabs.","Open",true,PlayerProfileViewer::openSelf));
+                rows.add(textListRow("profileViewerPlayer","Player name","Enter the player whose profile you want to view.","","Example: 3v4s"));
+                rows.add(actionRow("Selected player","Open the player named above.","View profile",true,PlayerProfileViewer::openSaved));
+            }
+            case 102 -> rows.add(noteRow("Enchantment highlights","Maximum-level enchants use bold, moving rainbow text. The tier immediately below uses bold gold text.","Uses the same enchant table and 2.8-second color cycle as the profile viewer. Item names, descriptions, stats and price lines are left intact."));
+            case 95 -> {
+                rows.add(noteRow("Coordinate messages","Player and server chat coordinate messages get an UNS Display waypoint [SHOW WAYPOINT] button.","Recognizes X: 123, Y: 64, Z: -456 or 123, 64, -456 or 123 64 -456. Clicking starts a 60-second marker; no server command is sent."));
+                rows.add(noteRow("Remove a waypoint","Open chat to use the cursor, then Shift-left-click a waypoint label. You can also aim at its label and Shift-left-click in-game.","Use /cwaypoint clear to remove all active markers. Changing worlds or disabling the module also clears them."));
+                rows.add(colorRow("Waypoint color","chatWaypointColor",4));
+                rows.add(actionRow("Active chat waypoints","Remove all current chat markers.","Clear waypoints",false,()->ChatWaypoints.clear(true)));
+            }
+            case 94 -> {
+                rows.add(noteRow("Session gains only","Counts one combined inventory + sack balance, including compacting wood. Existing stock is the baseline.","Storage menus and island syncs are rebased. XP comes from the server's foraging XP updates."));
+                rows.add(choicesRow("Sell price","Price mode changes value calculations without resetting your wood gains.",new String[]{"NPC sell","Bazaar instant sell"},UnsClient.STATS.option("foragingTrackerPrice",0,2),i->UnsClient.STATS.setOption("foragingTrackerPrice",i)));
+                boolean background=UnsClient.STATS.flag("foragingTrackerBackground",true);
+                rows.add(toggleRow("HUD background","Use the selected HUD design behind the tracker.",background,()->UnsClient.STATS.setFlag("foragingTrackerBackground",!background)));
+                boolean only=UnsClient.STATS.flag("foragingTrackerOnlyIslands",true);
+                rows.add(toggleRow("Only show in foraging locations","Hide the HUD away from foraging islands, the Hub and your private island.",only,()->UnsClient.STATS.setFlag("foragingTrackerOnlyIslands",!only)));
+                rows.add(actionRow("Position and size","Move and resize the Foraging Session Tracker.","HUD editor",false,this::openHudEditor));
+                rows.add(actionRow("Session","Start a new session without counting existing inventory or sacks.","Reset session",false,ForagingTracker::reset));
+            }
             case 84 -> {
-                rows.add(noteRow("Per-item prices","Prices are for one item, using already synced SkyBlock API data.","Only available prices are shown. NPC prices start on; Bazaar lines start off for Ironman."));
+                rows.add(noteRow("Item prices","Prices are for one item. Hold Shift to see the whole stack's value.","Only available synced prices are shown. NPC prices start on; Bazaar lines start off for Ironman."));
                 for(String[] line:new String[][]{{"itemPriceBazaarBuy","Bazaar buy","Show the instant-buy price for one item."},{"itemPriceBazaarSell","Bazaar sell","Show the instant-sell price for one item."},{"itemPriceNpcSell","NPC sell","Show how much an NPC pays for one item."}}) {
                     boolean value=UnsClient.STATS.flag(line[0],line[0].equals("itemPriceNpcSell"));
                     rows.add(toggleRow(line[1],line[2],value,()->UnsClient.STATS.setFlag(line[0],!value)));
@@ -2439,6 +2580,7 @@ public final class UnsScreen extends Screen {
                 int volume=UnsClient.STATS.option("secretStuffVolume",100,501);
                 rows.add(sliderRow("Volume","Volume of the Secret Stuff audio, from 0% to 500%.",volume+"%",volume/500f,
                     t->UnsClient.STATS.setOption("secretStuffVolume",Math.round(t*500))));
+                rows.add(toggleRow("Secret thing 2","It's a secret V2 :>",LtrClient.optedIn(),()->LtrClient.consent(this)));
             }
             case 48 -> {
                 rows.add(choicesRow("Checklist layout","Show progress bars or fit more ingredients in a compact list.",
@@ -2453,7 +2595,8 @@ public final class UnsScreen extends Screen {
             }
             case 43 -> {
                 rows.add(noteRow("Starts on your first cast","Enable Quick Fish, then cast your rod to start a session.",
-                    "Stops on server/world changes or after five minutes without a new cast."));
+                    "Disabled inside Kuudra, including pending recasts. Crimson Isle fishing is supported. Stops on world changes or after five minutes idle."));
+                rows.add(noteRow("Single-cast protection","One confirmed fishing ding can reel once and recast once. Fresh hooks must settle in water or lava before bite detection arms.","Held right-click is treated as a tap while using a rod. If a hook update times out, automation pauses until you cast manually; it never retries repeatedly."));
                 int interval=UnsClient.STATS.option("quickFishInterval",0,201);
                 rows.add(sliderRow("Recast interval","Wait after reeling in before casting again. Catch cooldown: 1 second.",
                     (100+interval)+" ms",interval/200f,t->UnsClient.STATS.setOption("quickFishInterval",Math.round(t*200))));
@@ -2714,8 +2857,17 @@ public final class UnsScreen extends Screen {
             }
             case 21 -> {
                 boolean card=UnsClient.STATS.flag("dropCard",true);
-                rows.add(toggleRow("Show drop cards","Display matching drops in the shared notification card.",card,
-                    ()->UnsClient.STATS.setFlag("dropCard",!card)));
+                rows.add(toggleRow("On-screen alerts","Display matching rare drops using the selected style.",card,
+                    ()->{UnsClient.STATS.setFlag("dropCard",!card);DropAlerts.displayChanged();}));
+                rows.add(choicesRow("Display style","Title replaces the drop card with item text and its total value in parentheses.",new String[]{"Notification card","Title"},UnsClient.STATS.option("dropDisplayMode",0,2),i->{UnsClient.STATS.setOption("dropDisplayMode",i);DropAlerts.displayChanged();}));
+                if(UnsClient.STATS.option("dropDisplayMode",0,2)==1) {
+                    rows.add(choicesRow("Title price","Value the full quantity shown in the title.",new String[]{"NPC sell","Bazaar instant sell"},UnsClient.STATS.option("dropPriceSource",0,2),i->{UnsClient.STATS.setOption("dropPriceSource",i);DropAlerts.displayChanged();}));
+                    boolean animated=UnsClient.STATS.flag("dropTitleAnimation",true);
+                    rows.add(toggleRow("Animate drop titles","Fade and slide in with a soft pop, then fade upward when the title expires.",animated,()->UnsClient.STATS.setFlag("dropTitleAnimation",!animated)));
+                } else {
+                    boolean animated=UnsClient.STATS.flag("dropCardAnimation",true);
+                    rows.add(toggleRow("Animate drop notifications","Fade and softly pop the whole drop card into place. On by default.",animated,()->UnsClient.STATS.setFlag("dropCardAnimation",!animated)));
+                }
                 rows.add(choicesRow("Minimum rarity","Show this tier and above; pets and crops count as Rare.",
                     new String[]{"Rare+","Very rare+","Crazy rare+","Insane only"},
                     UnsClient.STATS.option("dropMinimumRarity",0,4),i->UnsClient.STATS.setOption("dropMinimumRarity",i)));
@@ -2768,7 +2920,7 @@ public final class UnsScreen extends Screen {
                     ()->UnsClient.STATS.setFlag("forgeReminderCards",!cards)));
                 rows.add(choicesRow("Notification duration","How long each card stays before sliding away.",new String[]{"3 seconds","4 seconds","5 seconds","6 seconds"},
                     UnsClient.STATS.option("forgeCardDuration",1,4),i->UnsClient.STATS.setOption("forgeCardDuration",i)));
-                rows.add(choicesRow("Notification style","Follow default uses the global HUD design.",new String[]{"Follow default","LEGIT","Minecraft Light","Minecraft Dark","Clear Glass"},
+                rows.add(choicesRow("Notification style","Follow default uses the global HUD design.",new String[]{"Follow default","Larp Client","Minecraft Light","Minecraft Dark","Clear Glass"},
                     UnsClient.STATS.option("forgeCardDesign",0,5),i->UnsClient.STATS.setOption("forgeCardDesign",i)));
                 boolean motion=UnsClient.STATS.flag("forgeCardAnimation",true);
                 rows.add(toggleRow("Slide animation","Slide in from the right, then slide back out.",motion,
@@ -2848,8 +3000,32 @@ public final class UnsScreen extends Screen {
     private Row alertSoundVolumeRow(String label,String key) {
         return alertSoundVolumeRow(label,key,600);
     }
+    private void etherwarpRows(List<Row> rows) {
+        rows.add(choicesRow("Highlight style","Larp Client landing-block preview.",new String[]{"Filled","Outline","Both"},UnsClient.STATS.option("etherwarp.style",0,3),v->UnsClient.STATS.setOption("etherwarp.style",v)));
+        for(String[] color:new String[][]{{"fillCorrect","Valid fill"},{"fillWrong","Invalid fill"},{"outlineCorrect","Valid outline"},{"outlineWrong","Invalid outline"}}) {
+            String key="etherwarp."+color[0];
+            rows.add(choicesRow(color[1],"Original uses Larp Client's green/red colors.",new String[]{"Original","Teal","Orange","Red","Purple","Cyan","Green","White","Client theme","Pink"},UnsClient.STATS.option(key,0,10),v->UnsClient.STATS.setOption(key,v)));
+        }
+        for(String[] setting:new String[][]{{"soundEnabled","Warp sound"},{"pinglessSound","Play sound immediately"},{"cancelSound","Mute original warp sound"}}) {
+            String key="etherwarp."+setting[0];boolean value=UnsClient.STATS.flag(key,setting[0].equals("pinglessSound"));
+            rows.add(toggleRow(setting[1],"Configure Etherwarp's sound feedback.",value,()->UnsClient.STATS.setFlag(key,!value)));
+        }
+        rows.add(textListRow("etherwarp.sound","Sound ID","Choose a registered Minecraft sound.","minecraft:block.note_block.pling","Example: minecraft:block.note_block.pling"));
+        rows.add(sliderRow("Sound volume","From 0% to 500%.",UnsClient.STATS.option("etherwarp.volume",100,501)+"%",UnsClient.STATS.option("etherwarp.volume",100,501)/500f,v->UnsClient.STATS.setOption("etherwarp.volume",Math.round(v*500))));
+        rows.add(sliderRow("Sound pitch","From 0% to 200%.",UnsClient.STATS.option("etherwarp.pitch",100,201)+"%",UnsClient.STATS.option("etherwarp.pitch",100,201)/200f,v->UnsClient.STATS.setOption("etherwarp.pitch",Math.round(v*200))));
+    }
+    private void shortcutRows(List<Row> rows) {
+        rows.add(noteRow("Commands on keys","Add an entry, choose a keyboard key or mouse button, and enter a command.","Example: bind G to /warp forge. Runs once per press while playing SkyBlock."));
+        if(CommandKeybinds.count()<64) rows.add(actionRow("Add command keybind","Create a configurable key and command entry.","Add",false,CommandKeybinds::add));
+        for(int n=0;n<CommandKeybinds.count();n++) {
+            final int i=n;
+            rows.add(moduleKeyRow(CommandKeybinds.binding(i),"Keybind "+(i+1),"Choose a key or mouse button. Clear it to leave this entry unbound."));
+            rows.add(textListRow("shortcut."+i+".message","Command "+(i+1),"Command to run when this key is pressed.","","Example: /warp forge"));
+            rows.add(actionRow("Remove keybind "+(i+1),"Delete this key and command entry.","Remove",true,()->CommandKeybinds.remove(i)));
+        }
+    }
     private void kuudraRows(List<Row> rows) {
-        rows.add(noteRow("NoFrills Kuudra","Individual features are off until you enable them.","Fresh Tools and boss health can be moved in the HUD editor."));
+        rows.add(noteRow("Larp Client Kuudra","Individual features are off until you enable them.","Fresh Tools and boss health can be moved in the HUD editor."));
         for(var f:KuudraTools.features()) {
             String title=switch(f.name) {
                 case "kuudraHitbox" -> "Kuudra hitbox";
@@ -2869,7 +3045,7 @@ public final class UnsScreen extends Screen {
                 case "shopCleaner" -> "Hide and block irrelevant perk-shop entries.";
                 case "vesuviusSolver" -> "Mark unopened, rerolled and opened runs, tiers and the best valued chest.";
                 case "kuudraChestValue" -> "Value the chest contents after key cost and configured discounts.";
-                default -> "Use NoFrills' "+title.toLowerCase(Locale.ROOT)+" behavior in Kuudra.";
+                default -> "Use Larp Client's "+title.toLowerCase(Locale.ROOT)+" behavior in Kuudra.";
             };
             rows.add(toggleRow(title,detail,f.selected(),()->f.set(!f.selected())));
             for(var setting:dev.uns.client.kuudra.KuudraCompat.SETTINGS) {
@@ -2900,23 +3076,49 @@ public final class UnsScreen extends Screen {
             rows.add(toggleRow(option[1],option[0].equals("marketPrices")?"Off uses NPC prices for Ironman. On uses Bazaar and auction prices.":"Configure the Kuudra HUD.",on,()->UnsClient.STATS.setFlag(key,!on)));
         }
     }
+    private void equipmentPresetRows(List<Row> rows) {
+        rows.add(noteRow("Activity presets","Save your equipped pet, armor and equipment for each activity. Reminders never equip or swap items.","Open Pets and Equipment once to sync them. Entering an activity waits four seconds and sends one reminder if the saved loadout differs."));
+        int selected=UnsClient.STATS.option("equipmentPresetEditor",0,EquipmentReminders.ACTIVITIES.length);
+        rows.add(choicesRow("Activity","Choose which preset to edit.",EquipmentReminders.ACTIVITIES,selected,i->UnsClient.STATS.setOption("equipmentPresetEditor",i)));
+        String activity=EquipmentReminders.ACTIVITIES[selected],key=EquipmentReminders.key(activity);
+        boolean on=UnsClient.STATS.flag(key+"enabled",false);
+        rows.add(toggleRow("Use "+activity+" preset","Only this activity's saved preset is checked.",on,()->UnsClient.STATS.setFlag(key+"enabled",!on)));
+        rows.add(actionRow("Save current loadout","Save your currently equipped pet, armor and synced equipment for "+activity+".","Save equipped",true,()->EquipmentReminders.capture(activity)));
+        rows.add(textListRow(key+"pet","Expected pet","Pet name or ID. Leave blank to skip the pet check.","","Example: Elephant"));
+        rows.add(textListRow(key+"armor","Expected armor","Comma-separated SkyBlock item IDs. Leave blank to skip armor.","","Example: SORROW_HELMET, SORROW_CHESTPLATE"));
+        rows.add(textListRow(key+"equipment","Expected equipment","Comma-separated IDs for worn necklace, cloak, belt or gloves.","","Example: GLOSSY_MINERAL_NECKLACE, GLOSSY_MINERAL_CLOAK"));
+        rows.add(actionRow("Clear "+activity+" preset","Remove its saved expectations and turn off that preset.","Clear preset",false,()->EquipmentReminders.clear(activity)));
+        boolean chat=UnsClient.STATS.flag("equipmentReminderChat",true),card=UnsClient.STATS.flag("equipmentReminderCard",true);
+        rows.add(toggleRow("Chat reminder","Send a normal UNS chat message.",chat,()->UnsClient.STATS.setFlag("equipmentReminderChat",!chat)));
+        rows.add(toggleRow("On-screen reminder","Also show a notification card when the inventory is closed.",card,()->UnsClient.STATS.setFlag("equipmentReminderCard",!card)));
+    }
     private void miningPreviewRows(List<Row> rows,int index) {
         boolean spread=index==MiningAreaOverlays.SPREAD_MODULE;
-        String key=spread?"miningSpreadOverlay":"pickobulusArea";
-        rows.add(noteRow(spread?"Possible spread targets":"Skyblocker Pickobulus preview",
+        boolean sweep=index==SweepOverlay.MODULE;
+        String key=sweep?"sweepOverlay":spread?"miningSpreadOverlay":"pickobulusArea";
+        if(sweep) rows.add(noteRow("Foraging Sweep preview","Uses your Sweep stat and Larp Client's connected-log and wood threshold rules.",
+            "Enable Sweep in /tablist, or enter your stat below. Supports the Hub, Park, private island, Galatea and Torrhus Canyon. This is a prediction."));
+        else rows.add(noteRow(spread?"Possible spread targets":"Larp Client Pickobulus preview",
             spread?"Shows nearby matching resource blocks, not guaranteed server selections.":"Simulates exposed blocks in scan order, using island-specific rules.",
             spread?"Gemstones use Gemstone Spread and are excluded. Below-feet blocks are excluded while not looking down.":"Requires a tool with Pickobulus. Respects visible geometry; does not mine or change blocks."));
-        rows.add(colorRow("Outline color",key+"Color",spread?0:4));
+        rows.add(colorRow("Outline color",key+"Color",sweep?5:spread?0:4));
         boolean fill=UnsClient.STATS.flag(key+"Fill",false);
         rows.add(toggleRow("Fill highlighted blocks","Add a faint colored fill inside the outlines.",fill,()->UnsClient.STATS.setFlag(key+"Fill",!fill)));
         rows.add(stepSlider(key+"Opacity","Fill opacity","Transparency of filled blocks.",1,12,i->(5+5*i)+"%"));
         boolean targetFill=UnsClient.STATS.flag(key+"TargetFill",true);
         rows.add(toggleRow("Highlight aimed block","Tint the primary target as well as outlining it.",targetFill,()->UnsClient.STATS.setFlag(key+"TargetFill",!targetFill)));
-        if(!spread) {
-            boolean label=UnsClient.STATS.flag(key+"Label",true);
-            rows.add(toggleRow("Show preview label","Show a small label above the target block.",label,()->UnsClient.STATS.setFlag(key+"Label",!label)));
+        if(!spread && !sweep) {
+            boolean hideText=UnsClient.STATS.flag("pickobulusAreaHideText",true);
+            rows.add(toggleRow("Hide text","Hide the text above the predicted area; keep block highlights visible.",hideText,()->{
+                UnsClient.STATS.setFlag("pickobulusAreaHideText",!hideText);
+                UnsClient.STATS.setFlag(key+"Label",true);
+            }));
         }
-        if(spread) {
+        if(sweep) {
+            boolean manual=UnsClient.STATS.flag("sweepOverlayManual",false);
+            rows.add(toggleRow("Enter Sweep stat manually","Use your entered value instead of the player list.",manual,()->UnsClient.STATS.setFlag("sweepOverlayManual",!manual)));
+            if(manual) rows.add(stepSlider("sweepOverlayStat","Sweep stat","Set this to your current Sweep stat; this only changes the preview.",100,10001,Integer::toString));
+        } else if(spread) {
             rows.add(stepSlider(key+"Depth","Preview depth","How many connected neighbor steps to preview. This does not change your Mining Spread stat.",1,4,i->(i+1)+" blocks"));
             rows.add(stepSlider(key+"Limit","Maximum highlighted blocks","Cap the preview to keep rendering lightweight.",3,8,i->Integer.toString(16+16*i)));
         } else {
@@ -2932,9 +3134,35 @@ public final class UnsScreen extends Screen {
             value->UnsClient.STATS.setOption(key,Math.round(value*steps)));
     }
     private void resetConfig(int index) {
-        if(index==85 || index==86) {
-            String key=index==85?"miningSpreadOverlay":"pickobulusArea";
-            UnsClient.STATS.setOption(key+"Color",index==85?0:4);
+        if(index==96) {UnsClient.STATS.setOption("rareDropLogPrice",0);HudStyle.setChoice(index,0);return;}
+        if(index==97) {UnsClient.STATS.setOption("slayerSessionPrice",0);UnsClient.STATS.setFlag("slayerSessionBackground",true);HudStyle.setChoice(index,0);SlayerSessionSummary.reset();return;}
+        if(index==98) {UnsClient.STATS.setFlag("fishingHotspotFill",true);UnsClient.STATS.setFlag("fishingHotspotOutline",true);UnsClient.STATS.setOption("fishingHotspotOpacity",FishingHotspots.DEFAULT_OPACITY);FishingHotspots.clear();return;}
+        if(index==99) {UnsClient.STATS.setOption("tooltipScrollStep",12);return;}
+        if(index==100) {UnsClient.STATS.setFlag("rescueAgentPath",true);UnsClient.STATS.setFlag("rescueHostagePath",true);UnsClient.STATS.setFlag("rescueChroma",true);UnsClient.STATS.setOption("rescueLookAhead",1);UnsClient.STATS.setOption("rescueVariant",0);UnsClient.STATS.setOption("rescueFaction",0);UnsClient.STATS.setTextOption("rescueSolidColor","3C0000FF");RescueSolver.reset();return;}
+        if(index==101) {UnsClient.STATS.setTextOption("profileViewerPlayer","");return;}
+        if(index==102) return; // No extra settings; the module toggle controls this effect.
+        if(index==95) {UnsClient.STATS.setOption("chatWaypointColor",4);HudStyle.setChoice(index,0);ChatWaypoints.clear(false);return;}
+        if(index==92) {
+            UnsClient.STATS.setOption("treeRegrowthSeconds",55);UnsClient.STATS.setOption("treeRegrowthRange",48);UnsClient.STATS.setOption("treeRegrowthColor",5);
+            UnsClient.STATS.setFlag("treeRegrowthLearn",true);TreeRegrowth.reset();return;
+        }
+        if(index==93) {UnsClient.STATS.setFlag("equipmentReminderChat",true);UnsClient.STATS.setFlag("equipmentReminderCard",true);return;}
+        if(index==94) {
+            UnsClient.STATS.setOption("foragingTrackerPrice",0);UnsClient.STATS.setFlag("foragingTrackerBackground",true);UnsClient.STATS.setFlag("foragingTrackerOnlyIslands",true);
+            HudStyle.setChoice(index,0);ForagingTracker.reset();return;
+        }
+        if(index==87) {
+            for(String color:new String[]{"fillCorrect","fillWrong","outlineCorrect","outlineWrong"}) UnsClient.STATS.setOption("etherwarp."+color,0);
+            UnsClient.STATS.setOption("etherwarp.style",0);UnsClient.STATS.setOption("etherwarp.validColor",5);UnsClient.STATS.setOption("etherwarp.invalidColor",2);
+            UnsClient.STATS.setFlag("etherwarp.soundEnabled",false);UnsClient.STATS.setFlag("etherwarp.pinglessSound",true);UnsClient.STATS.setFlag("etherwarp.cancelSound",false);
+            UnsClient.STATS.setTextOption("etherwarp.sound","minecraft:block.note_block.pling");UnsClient.STATS.setOption("etherwarp.volume",100);UnsClient.STATS.setOption("etherwarp.pitch",100);return;
+        }
+        if(index==90) {UnsClient.STATS.setFlag("mouseLockGardenOnly",true);setModuleKey(UnsClient.mouseLockKey,InputConstants.UNKNOWN);return;}
+        if(index==85 || index==86 || index==91) {
+            String key=index==91?"sweepOverlay":index==85?"miningSpreadOverlay":"pickobulusArea";
+            if(index==86) UnsClient.STATS.setFlag("pickobulusAreaHideText",true);
+            UnsClient.STATS.setOption(key+"Color",index==91?5:index==85?0:4);
+            if(index==91) {UnsClient.STATS.setFlag("sweepOverlayManual",false);UnsClient.STATS.setOption("sweepOverlayStat",100);}
             UnsClient.STATS.setFlag(key+"Fill",false);
             UnsClient.STATS.setOption(key+"Opacity",1);
             UnsClient.STATS.setFlag(key+"Label",true);
@@ -3042,6 +3270,7 @@ public final class UnsScreen extends Screen {
             }
             case 21 -> {
                 endTextEdit();
+                UnsClient.STATS.setOption("dropDisplayMode",0);UnsClient.STATS.setOption("dropPriceSource",0);UnsClient.STATS.setFlag("dropTitleAnimation",true);UnsClient.STATS.setFlag("dropCardAnimation",true);DropAlerts.displayChanged();
                 UnsClient.STATS.setOption("dropMinimumRarity",0);UnsClient.STATS.setTextOption("dropIgnoreItems","");
                 UnsClient.STATS.setOption("dropDuration",1);UnsClient.STATS.setOption("dropSize",0);
                 UnsClient.STATS.setFlag("dropSound",true);UnsClient.STATS.setFlag("dropCard",true);
@@ -3132,7 +3361,7 @@ public final class UnsScreen extends Screen {
         UnsClient.autoClickKey.setKey(key);KeyMapping.resetMapping();minecraft.options.save();autoBinding=false;revision++;
     }
     private void setModuleKey(KeyMapping mapping,InputConstants.Key key) {
-        mapping.setKey(key);KeyMapping.resetMapping();minecraft.options.save();moduleBinding=null;revision++;
+        mapping.setKey(key);CommandKeybinds.saveKey(mapping,key);KeyMapping.resetMapping();minecraft.options.save();moduleBinding=null;revision++;
     }
     private void setItemSearchKey(InputConstants.Key key) {
         UnsClient.itemSearchKey.setKey(key);KeyMapping.resetMapping();minecraft.options.save();itemSearchBinding=false;revision++;

@@ -1,0 +1,15 @@
+{
+  "required": true,
+  "package": "dev.vy.betterpv.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "ChatScreenClickMixin",
+    "ClientHandshakeSessionAuthMixin",
+    "ConnectScreenSessionAuthMixin",
+    "ItemModelResolverIconProbeMixin",
+    "ScreenClickCommandMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

@@ -1,5 +1,6 @@
 package dev.uns.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.util.ArrayList;
@@ -27,31 +28,41 @@ final class ItemInfoTooltips {
         if(!buy && !sell && !npc && !museum) return;
         String id=ItemStackExtensionsKt.getApiId(stack);
         if(id==null || id.isBlank()) return;
+        boolean wholeStack=InputConstants.isKeyDown(InputConstants.KEY_LSHIFT) || InputConstants.isKeyDown(InputConstants.KEY_RSHIFT);
+        int quantity=wholeStack?stack.getCount():1;
         var added=new ArrayList<Component>(4);
         if(buy || sell) {
             var product=BazaarAPI.INSTANCE.getProduct(id);
             if(product!=null) {
-                if(buy) add(added,lines,"Bazaar Buy",product.getBuyPrice());
-                if(sell) add(added,lines,"Bazaar Sell",product.getSellPrice());
+                if(buy) add(added,lines,"Bazaar Buy",product.getBuyPrice()*quantity);
+                if(sell) add(added,lines,"Bazaar Sell",product.getSellPrice()*quantity);
             }
         }
         if(npc) {
             Float value=ItemData.INSTANCE.getNpcSellPrice(id);
-            if(value!=null) add(added,lines,"NPC Sell",value.doubleValue());
+            if(value!=null) add(added,lines,"NPC Sell",value.doubleValue()*quantity);
         }
+        if(!added.isEmpty() && stack.getCount()>1) added.add(Component.literal(wholeStack
+            ?"Prices for stack of "+quantity:"Hold Shift for stack prices")
+            .withStyle(ChatFormatting.DARK_GRAY).withStyle(style->style.withBold(false)));
         if(museum) {
             var data=stack.get(DataComponents.CUSTOM_DATA);
             String museumId=data==null?id:data.copyTag().getStringOr("id",id);
             var status=MuseumItemInfo.status(museumId);
             if(status!=null && lines.stream().noneMatch(line->line.getString().replaceAll("§.","").strip().startsWith("Museum:"))) {
-                added.add(Component.empty()
-                    .append(Component.literal("Museum: ").withStyle(ChatFormatting.GRAY).withStyle(style->style.withBold(false)))
-                    .append(Component.literal(status.label).withStyle(status.color).withStyle(style->style.withBold(false))));
+                added.add(museumLine(status));
             }
         }
         if(added.isEmpty()) return;
         if(!lines.isEmpty() && !lines.getLast().getString().isBlank()) lines.add(Component.empty());
         lines.addAll(added);
+    }
+    static Component museumLine(MuseumItemInfo.Status status) {
+        String mark=switch(status) {case DONATED->"✔ ";case NOT_DONATED->"✘ ";case UNSYNCED->"";};
+        boolean known=status!=MuseumItemInfo.Status.UNSYNCED;
+        return Component.empty()
+            .append(Component.literal("Museum: ").withStyle(ChatFormatting.GRAY).withStyle(style->style.withBold(known)))
+            .append(Component.literal(mark+status.label).withStyle(status.color).withStyle(style->style.withBold(known)));
     }
     private static void add(List<Component> added,List<Component> lines,String label,double value) {
         // Missing / empty-market quotes must not look like real zero-coin prices.

@@ -6,6 +6,14 @@ import tech.thatgravyboat.skyblockapi.api.events.info.TabWidgetChangeEvent;
 /** Subscribe to the API's parsed status widgets as soon as they change. */
 final class StatusUpdates {
     @Subscription
+    private void slayerPurse(tech.thatgravyboat.skyblockapi.api.events.info.CurrencyUpdateEvent.Purse event) {
+        SlayerSessionSummary.purse(event.getOld(),event.getNew());
+    }
+    @Subscription
+    private void foragingXp(tech.thatgravyboat.skyblockapi.api.events.hypixel.SkillExpGainedEvent event) {
+        ForagingTracker.skill(event);
+    }
+    @Subscription
     private void health(tech.thatgravyboat.skyblockapi.api.events.info.HealthActionBarWidgetChangeEvent event) {
         VisualFeatures.healthUpdate(event.getCurrent(),event.getMax());
     }

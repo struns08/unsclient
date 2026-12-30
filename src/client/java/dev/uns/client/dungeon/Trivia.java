@@ -18,7 +18,6 @@ import org.slf4j.Logger;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
@@ -31,7 +30,7 @@ public class Trivia extends DungeonPuzzle {
 	//FIXME I think its worth replacing this with something less fragile and is capable of handing multiple lines
 	//perhaps manual incremental reading based off the start of a question
 	@VisibleForTesting
-	public static final Pattern PATTERN = Pattern.compile("^ +(?:([A-Za-z,' ]*\\?)| ([ⓐⓑⓒ]) ([a-zA-Z0-9 ]+))|(\\[STATUE] Oruo the Omniscient: (\\w+ answered Question #\\d correctly!|I bestow upon you all the power of a hundred years!|Yikes))$");
+	public static final Pattern PATTERN = TriviaChat.PATTERN;
 	private static final Logger LOGGER = LogUtils.getLogger();
 	private static final BlockPos CHOICE_A = new BlockPos(20, 70, 6);
 	private static final BlockPos CHOICE_B = new BlockPos(15, 70, 9);
@@ -46,7 +45,7 @@ public class Trivia extends DungeonPuzzle {
 
 	public Trivia() {
 		super("trivia", "trivia-room");
-		ClientReceiveMessageEvents.ALLOW_GAME.register(this::onMessage);
+		ClientReceiveMessageEvents.MODIFY_GAME.register(this::onMessage);
 	}
 
 	@SuppressWarnings("BooleanMethodIsAlwaysInverted")
@@ -54,16 +53,16 @@ public class Trivia extends DungeonPuzzle {
 		return DungeonManager.active() && DungeonTools.on("puzzleSolvers.solveTrivia");
 	}
 
-	public boolean onMessage(Component message, boolean overlay) {
-		if (!shouldRun() || overlay) return true;
+	public Component onMessage(Component message, boolean overlay) {
+		if (!shouldRun() || overlay) return message;
 
 		Matcher matcher = PATTERN.matcher(ChatFormatting.stripFormatting(message.getString()));
-		if (!matcher.matches()) return true;
+		if (!matcher.matches()) return message;
 
 		// Reset state when a question is answered and when the puzzle is failed or completed.
 		if (matcher.group(4) != null) {
 			reset();
-			return true;
+			return message;
 		}
 
 		String answerChoice = matcher.group(3);
@@ -72,18 +71,14 @@ public class Trivia extends DungeonPuzzle {
 			updateSolutions(matcher.group(0));
 			reset();
 		} else {
-			if (solutions.isEmpty()) return true;
-			if (!solutions.contains(answerChoice)) {
-				// Incorrect answer choice
-				LocalPlayer player = Minecraft.getInstance().player;
-				if (player == null) return true;
-				player.sendSystemMessage(Component.nullToEmpty("    " + ChatFormatting.GOLD + " " + matcher.group(2) + " " + ChatFormatting.RED + answerChoice));
-				return false;
-			}
-			currentSolution = matcher.group(2);
+			if (solutions.isEmpty()) return message;
+			if (solutions.contains(answerChoice)) currentSolution = matcher.group(2);
+			// Replace the component in the existing event instead of emitting another
+			// system message and recursively re-entering the incoming chat pipeline.
+			return TriviaChat.recolorChoice(message, solutions);
 		}
 
-		return true;
+		return message;
 	}
 
 	private void updateSolutions(String question) {

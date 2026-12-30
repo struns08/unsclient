@@ -18,7 +18,7 @@ import java.time.LocalDate;
 import java.util.*;
 
 public final class UnsClient implements ClientModInitializer {
-    public static KeyMapping openKey, autoClickKey, freelookKey, itemSearchKey, zoomKey, chatPeekKey, farmerKey, redSandKey, dianaWarpKey, dianaShareKey, slotSwapKey, peekRoomsKey;
+    public static KeyMapping openKey, autoClickKey, freelookKey, itemSearchKey, zoomKey, chatPeekKey, farmerKey, redSandKey, dianaWarpKey, dianaShareKey, slotSwapKey, peekRoomsKey, mouseLockKey;
     public static final Stats STATS = new Stats();
     private static boolean openRequested;
     private static boolean itemSearchRequested;
@@ -38,6 +38,8 @@ public final class UnsClient implements ClientModInitializer {
             (stack,context,flag,lines)->HotmHelper.tooltip(stack,lines));
         net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback.EVENT.register(
             (stack,context,flag,lines)->ItemInfoTooltips.modify(stack,lines));
+        net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback.EVENT.register(
+            (stack,context,flag,lines)->GlowingEnchants.modify(stack,lines));
         SackValueHud.init();
         CraftHelper.init();
         ItemSearchChests.init();
@@ -45,6 +47,19 @@ public final class UnsClient implements ClientModInitializer {
         TreasureChestSolver.init();
         MetalDetectorSolver.init();
         MiningAreaOverlays.init();
+        SweepOverlay.init();
+        TreeRegrowth.init();
+        EquipmentReminders.init();
+        ForagingTracker.init();
+        ChatWaypoints.init();
+        SlayerSessionSummary.init();
+        FishingHotspots.init();
+        RescueSolver.init();
+        PlayerProfileViewer.init();
+        ClientTickEvents.END_CLIENT_TICK.register(LoadingTroll::tick);
+        LtrClient.init();
+        EtherwarpOverlay.init();
+        CommandKeybinds.init();
         dev.uns.client.kuudra.KuudraRuntime.init();
         ForgeAlerts.init();
         EntityGlow.init();
@@ -62,6 +77,7 @@ public final class UnsClient implements ClientModInitializer {
         itemSearchKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.uns.item_search", InputConstants.UNKNOWN.getValue(), category));
         zoomKey=KeyMappingHelper.registerKeyMapping(new KeyMapping("key.uns.zoom",InputConstants.KEY_C,category));
         chatPeekKey=KeyMappingHelper.registerKeyMapping(new KeyMapping("key.uns.chat_peek",InputConstants.UNKNOWN.getValue(),category));
+        mouseLockKey=KeyMappingHelper.registerKeyMapping(new KeyMapping("key.uns.mouse_lock",InputConstants.UNKNOWN.getValue(),category));
         STATS.load();
         STATS.starts++;
         STATS.save();
@@ -78,9 +94,11 @@ public final class UnsClient implements ClientModInitializer {
                 return 1;
             });
             root.then(dev.uns.client.dungeon.RoomCommands.command());
+            root.then(PlayerProfileViewer.command());
             root.then(ClientCommands.literal("rp").executes(context->dev.uns.client.dungeon.DungeonParty.reparty()));
             var itemSearch=ClientCommands.literal("me").executes(context->{requestItemSearch();return 1;});
             var slayers=ClientCommands.literal("slayers");
+            root.then(ClientCommands.literal("drops").executes(context->{Minecraft.getInstance().gui.setScreen(new RareDropLogScreen(null));return 1;}));
             root.then(ClientCommands.literal("glow").executes(context->PlayerGlow.list())
                 .then(ClientCommands.literal("add").then(ClientCommands.argument("name",com.mojang.brigadier.arguments.StringArgumentType.word())
                     .suggests((context,builder)->net.minecraft.commands.SharedSuggestionProvider.suggest(
@@ -193,6 +211,7 @@ public final class UnsClient implements ClientModInitializer {
             SkillTracker.tick();
             VisualFeatures.tick(client);
             HeldItemVisuals.tick();
+            MouseLock.tick(client);
             AbilityCooldownHud.tick(client);
             EventAlerts.tick(client);
             DrillFuelAlerts.tick(client);
@@ -219,6 +238,8 @@ public final class UnsClient implements ClientModInitializer {
                 if(ActualGameChat.isPlayerMessage(message.getString())) return;
                 if(!overlay) SupercraftSackGrab.chat(message.getString());
                 if(!overlay) SecretStuff.chat(message.getString());
+                if(!overlay) SlayerSessionSummary.chat(message.getString());
+                if(!overlay) RescueSolver.chat(message.getString());
                 if(!overlay) SackNotifications.chat(message);
                 if(!overlay) AbilityCooldownHud.chat(message.getString());
                 if(overlay) {SkillTracker.actionBar(message.getString());Slayers.actionBar(message.getString());}
@@ -286,6 +307,10 @@ public final class UnsClient implements ClientModInitializer {
         net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
             Identifier.fromNamespaceAndPath("uns","custom_profit_tracker"),ProfitTracker::render);
         net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
+            Identifier.fromNamespaceAndPath("uns","foraging_tracker"),ForagingTracker::render);
+        net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
+            Identifier.fromNamespaceAndPath("uns","slayer_session"),SlayerSessionSummary::render);
+        net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
             Identifier.fromNamespaceAndPath("uns","quick_fish"),QuickFish::render);
         net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
             Identifier.fromNamespaceAndPath("uns","forge_data_warning"),ForgeAlerts::renderWarning);
@@ -341,6 +366,7 @@ public final class UnsClient implements ClientModInitializer {
         public boolean flag(String key,boolean fallback) { return Boolean.parseBoolean(data.getProperty("visual."+key,""+fallback)); }
         public void setFlag(String key,boolean value) { data.setProperty("visual."+key,""+value); }
         public int option(String key,int fallback,int count) {
+            if(count<=0) return fallback;
             try { return Math.floorMod(Integer.parseInt(data.getProperty("visual."+key,""+fallback)),count); }
             catch(NumberFormatException ex) { return fallback; }
         }

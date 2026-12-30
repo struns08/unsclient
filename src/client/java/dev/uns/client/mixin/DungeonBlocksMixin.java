@@ -13,6 +13,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class DungeonBlocksMixin {
     @Inject(method="setServerVerifiedBlockState",at=@At("HEAD"))
     private void uns$devices(BlockPos pos,BlockState state,int flags,CallbackInfo ci) {
+        dev.uns.client.MiningAreaOverlays.blockChanged(pos);
+        if(dev.uns.client.TreeRegrowth.enabled()) dev.uns.client.TreeRegrowth.serverChanged(pos,((ClientLevel)(Object)this).getBlockState(pos),state);
         if(DungeonManager.active()) DungeonManager.block(pos,((ClientLevel)(Object)this).getBlockState(pos),state);
     }
 }

@@ -1,4 +1,4 @@
-# Mining previews — UNS 0.24.48
+# Mining previews — UNS 0.24.50
 
 Two separate modules under **Visuals**:
 
@@ -21,7 +21,14 @@ Both start disabled, require a mining tool and operate only on already loaded
 blocks. Outlines respect depth. They do not mine, send clicks, modify the world
 or send commands. Opening a menu, changing world or disabling a module clears or
 hides its preview. Calculations happen on client ticks at most every 100ms for
-a stable target, outside rendering; spread redraws immediately on a new target.
+a stable target. Mining Spread re-picks the current aim against the live world
+before extraction, so a just-mined block is not reused from the prior hit result.
+Local mining and nearby verified server block changes invalidate its candidate
+cache immediately; bursts coalesce into one bounded traversal for the next frame.
+Changing target, resource family, player foot height/pitch mode or preview settings
+also refreshes immediately. Repeated unchanged frames reuse the traversal. The
+100ms periodic refresh remains as a fallback, and removed/bedrock/unloaded blocks
+are filtered before submitting highlights. Mining Spread's text stays removed.
 
 Mining Spread mechanics reference:
 [Mining Spread](https://hypixelskyblock.minecraft.wiki/w/Mining_Spread).

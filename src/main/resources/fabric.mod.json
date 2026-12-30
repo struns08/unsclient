@@ -13,6 +13,7 @@
     "minecraft": "26.3",
     "java": ">=25",
     "fabric-api": "*",
+    "betterpv": ">=1.4.1-larp.1+26.3",
     "render-chest": ">=2.0.0+26.3",
     "skyblock-api": "${skyblockApiVersion}",
     "fabric-language-kotlin": ">=1.14.4+kotlin.2.5.0"

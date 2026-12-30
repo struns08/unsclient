@@ -40,6 +40,12 @@ final class DashboardTexture implements AutoCloseable {
     void draw(GuiGraphicsExtractor graphics,int x,int y,int width,int height) {
         draw(graphics,x,y,width,height,FilterMode.NEAREST);
     }
+    void draw(GuiGraphicsExtractor graphics,int x,int y,int width,int height,float opacity) {
+        if(opacity>=.999f) {draw(graphics,x,y,width,height);return;}
+        int alpha=Math.round(Math.clamp(opacity,0f,1f)*255);if(alpha<=0) return;
+        graphics.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED,id,x,y,0f,0f,
+            width,height,this.width,this.height,this.width,this.height,(alpha<<24)|0xffffff);
+    }
     void draw(GuiGraphicsExtractor graphics,int x,int y,int width,int height,FilterMode filter) {
         var sampler=RenderSystem.getSamplerCache().getClampToEdge(filter);
         // The extractor takes u0, u1, v0, v1 in that order.

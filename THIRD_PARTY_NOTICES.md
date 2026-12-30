@@ -1,4 +1,50 @@
+# Separately licensed BetterPV profile viewer component
+
+The nested `uns-profile-viewer` component retains BetterPV's original profile
+viewer code, artwork, translations and third-party data from the user-provided
+`BetterPV-master` 1.4.1 source. On 2026-12-29, the workspace owner confirmed they
+have permission to copy and port BetterPV. This confirmation is the basis for
+this integration; it does not grant general reuse rights to other recipients.
+BetterPV-owned material remains All Rights Reserved, Copyright (c) Vyriv.
+Its original license and third-party notices are bundled inside the nested JAR
+under `META-INF/licenses/betterpv/` and included in the sources distribution.
+The main project's GPL notice does not relicense this separate component.
+
+Port changes resolve the upstream 26.3 version switches and RenderPearl/authlib
+renames, add a module-toggle opener hook and `/uns pv` integration, and leave
+standalone updater/announcement and in-world cosmetic initialization inactive.
+The original 15-tab viewer UI and normal authenticated profile-service flow are
+retained. No API access restrictions are removed. Live profile service access
+depends on its availability and normal authorization.
+
+`GlowingEnchants.java` reuses the bundled `EnchantTooltip.colorize` formatter,
+its enchant maximum-level data and `PvDraw.chromaText` animation in normal item
+tooltips. Presentation-only chat prefixes use the integration's `UnsChat`
+helper for bold purple `[UNS]` branding; service client identifiers, authentication
+protocol and diagnostic metadata remain unchanged.
+
+Automatic loading-screen `/limbo`/fake-ban activation is disabled in this port.
+The original `LoadingEggFinale`/`FakeBanScreen` implementation is now merged into
+UNS's `LoadingTroll.java` under the same permission and retained BetterPV-owned
+license. The explicit local `/ltr` command preserves its original sequence and
+screen. Remote requests use a separately implemented, permission-gated visual
+mode that does not issue commands or disconnect, and a WSS-only token transport.
+
 # NoFrills Kuudra
+
+The Etherwarp landing overlay and full-block raycast in `EtherwarpOverlay.java`
+and `EtherwarpRaycastContext.java` additionally derive from the same GPL-3.0
+NoFrills snapshot named below. Viewmodels uses the restored UNS implementation;
+the earlier NoFrills Viewmodel adaptation and command-alias module have been
+removed. Command Keybinds is an UNS key-to-command implementation. Mouse Lock
+follows NoFrills' key-toggle/Garden/reset behavior
+using UNS's existing mouse and keybinding hooks. Confirm Disconnect is UNS code
+for manual pause-menu disconnects, distinct from NoFrills' network Disconnect Fix.
+
+Rare-drop title layout takes behavioral inspiration from SkyHanni's
+`SkyHanniItemTracker.handlePossibleRareDrop` and its item-name/value title.
+UNS supplies its own renderer, NPC/Bazaar price selection, quantity aggregation
+and display-mode handling; no SkyHanni title-manager code is bundled.
 
 The Kuudra features in `dev.uns.client.kuudra` are adapted from
 [NoFrills](https://github.com/WhatYouThing/NoFrills/tree/cf4c6d8ee3fb2c953d70cab9c1699d1c4d591079),
@@ -22,6 +68,13 @@ individual third-party files retain their existing notices and license terms.
 
 # Skyblocker
 
+Fishing hotspot detection consulted SkyOcean's `api/HotspotAPI.kt` and
+`features/fishing/HotspotFeatures.kt` in the local `ebdab83` source snapshot as
+behavioral references for label recognition and ring-particle observations.
+`FishingHotspots.java` and `HotspotRules.java` are UNS implementations using
+native circle gizmos, observed particle colors and a bounded sample tracker;
+no SkyOcean rendering or event implementation is bundled.
+
 The commission landmark coordinates and Slayer behavior in Uns are adapted from
 Skyblocker, distributed under the GNU Lesser General Public License version 3.
 The [Skyblocker source snapshot](https://github.com/struns08/unsclient/tree/ebdab83/SKYBLOCKER%20SRC/Skyblocker-main)
@@ -38,6 +91,13 @@ the same snapshot, including the 8³ snapshot, 6³ ordered exposure simulation,
 launch origin/range and regenerating, Crystal Hollows, Glacite Tunnels and
 Mineshaft block behavior. Mining Spread's bounded candidate traversal is UNS
 code; it is an estimate and does not reproduce a known server random selection.
+
+`SweepOverlay.java` and `SweepPreviewRules.java` adapt Skyblocker's
+`skyblock/foraging/SweepOverlay.java` from the same LGPL-3.0 snapshot, including
+the Fig/Mangrove/Helix Sweep thresholds, 26-neighbor traversal, basic-wood cap
+and log eligibility. UNS supplies its own configuration and rendering hooks,
+bounded refresh cache and optional manually entered Sweep stat. The feature
+previews normal chopping only; it does not throw axes or automate chopping.
 
 The metal detector search in `MetalDetectorSearch.java` adapts Skyblocker's
 `MetalDetector.java` from that snapshot, including its Keeper offsets and known
@@ -94,6 +154,25 @@ Secret Tracker, party listings, alerts, Croesus, the race guide and chat filters
 The Livid, race, dungeon item and skull data are adapted from
 [SkyHanni-REPO](https://github.com/SkyHanniStudios/SkyHanni-REPO/tree/main/constants).
 Its MIT license is included in `licenses/SkyHanni-REPO-MIT.txt`.
+
+# Rescue Mission port
+
+`RescueSolver.java` and `RescueRoutes.Progress` adapt the mission flow and
+parkour rendering/progression in SkyHanni contributors' `RescueMissionWaypoints.kt`
+and `ParkourHelper.kt`, from the local SkyHanni beta source snapshot (workspace
+Git snapshot `ebdab83`). The navigation rendering is adapted for Minecraft 26.3's
+native gizmos. SkyHanni's LGPL-2.1 license is included in
+`licenses/SkyHanni-LGPL-2.1.txt`; upstream source is available at
+https://github.com/SkyHanniStudios/SkyHanni/tree/beta . Modified source is shipped
+in this release's sources JAR. The combined project continues to be distributed
+under its existing GPL-3.0 terms.
+
+`assets/uns/rescue-routes.json` and `assets/uns/rescue-crimson-graph.json` are
+unmodified SkyHanni-REPO data from revision
+`516d0cdeb50627f0b194cbe1dee3c9f14e4d4df3`, respectively
+`constants/RescueMissionWaypoints.json` and
+`constants/island_graphs/CRIMSON_ISLE.json`. Their MIT license is included in
+`licenses/SkyHanni-REPO-MIT.txt`. This snapshot has no Mage S-rank Rescue route.
 
 # Lexend
 

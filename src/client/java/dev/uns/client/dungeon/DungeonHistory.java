@@ -134,7 +134,7 @@ public final class DungeonHistory {
                 .forEach(e->hover.append(Component.literal("\n"+e.getKey().title()+" · "+decimal(e.getValue()/20d)+"s").withColor(0xe0efff)));
             String finds=DungeonSecrets.contributions.containsKey(name)?DungeonSecrets.contributions.get(name).toString():"?";
             String text=name+" · "+m.clears+" ("+m.solo+") · "+finds+" · "+m.deaths+" · "+decimal(Arrays.stream(m.visits).sum()/20d)+"s";
-            player.sendSystemMessage(Component.literal(text).withColor(0xe0efff)
+            DungeonChat.add(Component.literal(text).withColor(0xe0efff)
                 .withStyle(style->style.withHoverEvent(new HoverEvent.ShowText(hover))));
         });
     }

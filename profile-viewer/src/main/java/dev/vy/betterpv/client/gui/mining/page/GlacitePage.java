@@ -1,0 +1,199 @@
+package dev.vy.betterpv.client.gui.mining.page;
+
+import dev.vy.betterpv.client.data.FormatUtil;
+import dev.vy.betterpv.client.data.MiningSnapshot;
+import dev.vy.betterpv.client.gui.PvDraw;
+import dev.vy.betterpv.client.gui.PvTooltip;
+import dev.vy.betterpv.client.gui.mining.MiningUi;
+import dev.vy.betterpv.client.gui.mining.MiningUi.HoverZone;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+
+/** Glacite tunnels subtab: mineshafts, fossils, corpses, milestones. */
+public final class GlacitePage {
+	private static final int BAR_CORPSE = 0xFF6B9BD1;
+	private static final int CORPSE_LAPIS = 0xFF5555FF;
+	private static final int CORPSE_UMBER = 0xFFC4A35A;
+	private static final int CORPSE_TUNGSTEN = 0xFFB0B0B8;
+	private static final int CORPSE_VANGUARD = 0xFF55FFFF;
+
+	private int scroll;
+	private int maxScroll;
+	private int scrollTop;
+	private int scrollH;
+
+	public void reset() {
+		this.scroll = 0;
+	}
+
+	public void onEnter() {
+		this.scroll = 0;
+	}
+
+	public boolean mouseScrolled(double mouseX, double mouseY, double scrollY) {
+		if (this.maxScroll <= 0) {
+			return false;
+		}
+		if (mouseY < this.scrollTop || mouseY >= this.scrollTop + this.scrollH) {
+			return false;
+		}
+		int next = Math.max(0, Math.min(this.maxScroll, this.scroll + (scrollY > 0 ? -14 : 14)));
+		if (next == this.scroll) {
+			return false;
+		}
+		this.scroll = next;
+		return true;
+	}
+
+	public void render(
+		GuiGraphicsExtractor g, Font font, MiningSnapshot snapshot, List<HoverZone> zones,
+		int x, int y, int w, int h, int mx, int my
+	) {
+		int rightW = Math.max(200, w * 55 / 100);
+		int leftW = w - rightW - MiningUi.GAP;
+		PvDraw.innerPanel(g, x, y, leftW, h);
+
+		int lx = x + MiningUi.PAD;
+		int ly = y + MiningUi.PAD;
+		int lw = leftW - MiningUi.PAD * 2;
+
+		PvDraw.text(g, font, "Glacite", lx, ly, PvDraw.COLOR_MUTED);
+		ly += font.lineHeight + 4;
+
+		ly = MiningUi.statLine(g, font, "Mineshafts entered", FormatUtil.commas(snapshot.mineshaftsEntered()),
+			lx, ly, lw, PvDraw.COLOR_TEXT);
+		ly = MiningUi.sectionSeparator(g, font, x, ly, leftW);
+		ly = MiningUi.statLine(g, font, "Fossil dust", FormatUtil.commas(snapshot.fossilDust()),
+			lx, ly, lw, MiningUi.BAR_GLACITE) + 1;
+
+		List<String> fossils = snapshot.fossilsDonated();
+		String fossilCount = String.valueOf(fossils.size());
+		int fossilTop = ly;
+		ly = MiningUi.statLine(g, font, "Fossils donated", fossilCount, lx, ly, lw, PvDraw.COLOR_ACCENT);
+		{
+			List<PvTooltip.Line> tip = new ArrayList<>();
+			tip.add(PvTooltip.Line.of("Fossils donated", PvDraw.COLOR_MUTED));
+			var donated = new java.util.HashSet<String>();
+			for (String fossil : fossils) {
+				donated.add(fossil.toLowerCase(java.util.Locale.ROOT).replaceFirst("_fossil$", ""));
+			}
+			for (String fossil : List.of("claw", "clubbed", "footprint", "helix", "spine", "tusk", "ugly", "webbed")) {
+				boolean complete = donated.contains(fossil);
+				tip.add(PvTooltip.Line.of((complete ? "Donated: " : "Missing: ") + MiningUi.title(fossil),
+					complete ? MiningUi.PLACED : PvDraw.COLOR_MUTED));
+			}
+			zones.add(HoverZone.of(lx, fossilTop, lw, MiningUi.STAT_ROW, tip));
+		}
+		ly = MiningUi.sectionSeparator(g, font, x, ly, leftW);
+
+		MiningSnapshot.CorpseCounts counts = snapshot.corpses();
+		PvDraw.text(g, font, "Corpses looted", lx, ly, PvDraw.COLOR_MUTED);
+		ly += font.lineHeight + 3;
+		ly = MiningUi.coloredLabelStat(g, font, "Lapis", FormatUtil.commas(counts.lapis()),
+			lx, ly, lw, CORPSE_LAPIS, PvDraw.COLOR_TEXT) + 1;
+		ly = MiningUi.coloredLabelStat(g, font, "Umber", FormatUtil.commas(counts.umber()),
+			lx, ly, lw, CORPSE_UMBER, PvDraw.COLOR_TEXT) + 1;
+		ly = MiningUi.coloredLabelStat(g, font, "Tungsten", FormatUtil.commas(counts.tungsten()),
+			lx, ly, lw, CORPSE_TUNGSTEN, PvDraw.COLOR_TEXT) + 1;
+		ly = MiningUi.coloredLabelStat(g, font, "Vanguard", FormatUtil.commas(counts.vanguard()),
+			lx, ly, lw, CORPSE_VANGUARD, PvDraw.COLOR_TEXT) + 1;
+		ly = MiningUi.statLine(g, font, "Total", FormatUtil.commas(counts.total()), lx, ly, lw, PvDraw.COLOR_ACCENT);
+		ly = MiningUi.sectionSeparator(g, font, x, ly, leftW);
+
+		int current = snapshot.corpseMilestone();
+		String tierLabel = current <= 0 ? "None" : ("Tier " + current + (current >= 7 ? " (max)" : ""));
+		MiningUi.statLine(g, font, "Milestone", tierLabel, lx, ly, lw, PvDraw.COLOR_ACCENT);
+
+		int rightX = x + leftW + MiningUi.GAP;
+		PvDraw.innerPanel(g, rightX, y, rightW, h);
+		renderCorpseMilestones(g, font, snapshot, zones, rightX, y, rightW, h, mx, my);
+	}
+
+	private void renderCorpseMilestones(
+		GuiGraphicsExtractor g, Font font, MiningSnapshot snapshot, List<HoverZone> zones,
+		int x, int y, int w, int h, int mx, int my
+	) {
+		int rx = x + MiningUi.PAD;
+		int ry = y + MiningUi.PAD;
+		int rw = w - MiningUi.PAD * 2;
+
+		PvDraw.text(g, font, "Corpse milestones", rx, ry, PvDraw.COLOR_MUTED);
+		ry += font.lineHeight + 4;
+
+		MiningSnapshot.CorpseCounts counts = snapshot.corpses();
+		int current = snapshot.corpseMilestone();
+
+		int gridTop = ry;
+		int gridH = y + h - MiningUi.PAD - gridTop;
+		this.scrollTop = gridTop;
+		this.scrollH = gridH;
+
+		List<MiningSnapshot.CorpseMilestone> tiers = MiningSnapshot.CORPSE_MILESTONES;
+		int rowH = Math.max(MiningUi.barRowH(font), gridH / Math.max(1, tiers.size()));
+		this.maxScroll = Math.max(0, tiers.size() * rowH - gridH);
+		this.scroll = Math.min(this.scroll, this.maxScroll);
+
+		g.enableScissor(rx, gridTop, rx + rw, gridTop + gridH);
+		int yy = gridTop - this.scroll;
+		for (int i = 0; i < tiers.size(); i++) {
+			MiningSnapshot.CorpseMilestone tier = tiers.get(i);
+			MiningSnapshot.CorpseMilestone prev = i == 0 ? null : tiers.get(i - 1);
+			boolean done = current >= tier.tier();
+			float fill = done ? 1f : tier.fill(counts, prev);
+			String value = done ? "Done" : requirementShort(tier, counts);
+			List<PvTooltip.Line> hover = corpseHover(tier, counts, done);
+			yy = MiningUi.drawBar(g, font, "Tier " + tier.tier(), value, fill, done, BAR_CORPSE, hover,
+				rx, yy, rw, mx, my, zones) + Math.max(MiningUi.BAR_AFTER, rowH - MiningUi.barRowH(font) + MiningUi.BAR_AFTER);
+		}
+		g.disableScissor();
+	}
+
+	private static String requirementShort(MiningSnapshot.CorpseMilestone tier, MiningSnapshot.CorpseCounts counts) {
+		List<String> parts = new ArrayList<>();
+		if (tier.needLapis() > 0) {
+			parts.add(counts.lapis() + "/" + tier.needLapis() + " L");
+		}
+		if (tier.needUmber() > 0) {
+			parts.add(counts.umber() + "/" + tier.needUmber() + " U");
+		}
+		if (tier.needTungsten() > 0) {
+			parts.add(counts.tungsten() + "/" + tier.needTungsten() + " T");
+		}
+		if (tier.needVanguard() > 0) {
+			parts.add(counts.vanguard() + "/" + tier.needVanguard() + " V");
+		}
+		return parts.isEmpty() ? "-" : String.join(" ", parts);
+	}
+
+	private static List<PvTooltip.Line> corpseHover(
+		MiningSnapshot.CorpseMilestone tier, MiningSnapshot.CorpseCounts counts, boolean done
+	) {
+		if (done) {
+			return List.of(PvTooltip.Line.of("Tier " + tier.tier() + " complete", PvDraw.COLOR_ACCENT));
+		}
+		List<PvTooltip.Line> tip = new ArrayList<>();
+		tip.add(PvTooltip.Line.title("Tier " + tier.tier() + " needs", PvDraw.COLOR_TEXT));
+		tip.add(PvTooltip.Line.divider());
+		addCorpseNeedRow(tip, "Lapis", counts.lapis(), tier.needLapis(), CORPSE_LAPIS);
+		addCorpseNeedRow(tip, "Umber", counts.umber(), tier.needUmber(), CORPSE_UMBER);
+		addCorpseNeedRow(tip, "Tungsten", counts.tungsten(), tier.needTungsten(), CORPSE_TUNGSTEN);
+		addCorpseNeedRow(tip, "Vanguard", counts.vanguard(), tier.needVanguard(), CORPSE_VANGUARD);
+		return tip;
+	}
+
+	private static void addCorpseNeedRow(
+		List<PvTooltip.Line> tip, String label, long have, long need, int color
+	) {
+		if (need <= 0L) {
+			return;
+		}
+		boolean met = have >= need;
+		tip.add(PvTooltip.Line.row(
+			label, color,
+			have + "/" + need,
+			met ? 0xFF55FF55 : PvDraw.COLOR_TEXT
+		));
+	}
+}

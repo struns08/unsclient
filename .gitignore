@@ -44,6 +44,8 @@ __pycache__/
 *.py[cod]
 
 # Local agent state and private machine configuration
+# Private account presets are compiled locally but must not be pushed to GitHub.
+/src/client/java/dev/uns/client/LtrBundledAccounts.java
 /.codex/
 /.agents/
 /.setup/
@@ -53,6 +55,7 @@ __pycache__/
 !/.env.template
 
 # Reference mod sources
+/BetterPV-master/
 /nofrills-master/
 /NoFrills-main/
 /NoFrills-master/
@@ -91,3 +94,42 @@ __pycache__/
 /*.msi
 /downloads/
 /artifacts/
+
+# Additional local runtime data, caches and temporary work
+/config/
+/local.properties
+/.cache/
+/.temp/
+/.tmp/
+/temp/
+/tmp/
+/test-results/
+/test-reports/
+/coverage/
+/.pytest_cache/
+/.ruff_cache/
+/.mypy_cache/
+/.history/
+/.vs/
+*.jfr
+*.heapdump
+*.dmp
+*.stackdump
+
+# Local credentials and signing files (including nested side projects)
+.env
+.env.*
+!.env.example
+!.env.template
+*.jks
+*.keystore
+*.p12
+*.pfx
+uns-ltr-relay.properties
+
+# Additional root-level backup and scratch directories
+/backup/
+/backup-*/
+/backups-*/
+/scratch/
+/scratch-*/

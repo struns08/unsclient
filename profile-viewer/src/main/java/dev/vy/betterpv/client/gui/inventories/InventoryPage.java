@@ -1,0 +1,1771 @@
+package dev.vy.betterpv.client.gui.inventories;
+
+import dev.vy.betterpv.client.data.FormatUtil;
+import dev.vy.betterpv.client.data.InventorySnapshot;
+import dev.vy.betterpv.client.data.MissingAccessories;
+import dev.vy.betterpv.client.data.MissingAccessoryTooltip;
+import dev.vy.betterpv.client.gui.PvDraw;
+import dev.vy.betterpv.client.gui.PvTooltip;
+import dev.vy.betterpv.client.gui.SkyBlockStats;
+import dev.vy.betterpv.client.gui.StatusTileGrid;
+import dev.vy.betterpv.client.gui.nav.InventoryPane;
+import dev.vy.betterpv.client.networth.InventoryDecoder;
+import dev.vy.betterpv.client.networth.ItemWorth;
+import dev.vy.betterpv.client.neu.NeuRepoCache;
+import dev.vy.betterpv.client.price.HypixelItemsCache;
+import dev.vy.betterpv.client.price.ItemPricer;
+import dev.vy.betterpv.client.price.SkyHelperPriceCache;
+import dev.vy.betterpv.client.price.VyrivPriceCache;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+
+/** Left grid renderer + page controls for Inventories. Right pane buttons stay in ProfileViewerScreen. */
+public final class InventoryPage {
+	static final int SLOT = 18;
+	static final int SLOT_GAP = 2;
+	private static final int PAGE_BTN = 18;
+	private static final int ARMOR_GAP = 8;
+	/** Same spacing as between inventory rows so the hotbar sits flush under the 3×9 grid. */
+	private static final int HOTBAR_GAP = SLOT_GAP;
+	static final int GRID_PAD = 4;
+	/** Small gap under the title for non-accessory-bag previews. */
+	private static final int PREVIEW_TOP_PAD = 6;
+	static final int COL_GAP = 4;
+	private static final int SEARCH_HIGHLIGHT = 0xFF55FF55;
+	private static final int PANEL_HOVER = 0x0AFFFFFF;
+	private static final int FLIP_MS = 480;
+	private static final int ACCESSORY_PAD_X = 8;
+	private static final int ACCESSORY_PAD_Y = 6;
+	private static final int MISSING_ROW = 18;
+	private static final int MISSING_FOLLOW_UP_INDENT = 10;
+
+	private InventorySnapshot snapshot = InventorySnapshot.empty();
+	private InventoryPane pane = InventoryPane.INVENTORY;
+	/** When on Sacks: {@code null} = sack menu; otherwise index into {@link InventorySnapshot#sacks()}. */
+	private Integer openSackIndex;
+	private final Map<InventoryPane, Integer> pageIndex = new EnumMap<>(InventoryPane.class);
+	/** Cards per loadout page, recomputed from the preview area each frame. */
+	private int loadoutsPerPage = 2;
+	private String searchQuery = "";
+	private final Set<InventoryPane> searchPanes = EnumSet.noneOf(InventoryPane.class);
+	private final Map<InventoryPane, Set<Integer>> searchPages = new EnumMap<>(InventoryPane.class);
+	private final List<SlotHit> hits = new ArrayList<>();
+	private final List<RunnableHit> pageHits = new ArrayList<>();
+	/** Render/tooltip stacks keyed by slot identity; rebuilt when the snapshot changes. */
+	private final Map<InventorySnapshot.Slot, ItemStack> stackCache = new IdentityHashMap<>();
+	private InventorySnapshot.Slot hoveredSlot;
+	private ItemStack hoveredStack = ItemStack.EMPTY;
+	private int gemScroll;
+	private int gemMaxScroll;
+	private int gemScrollTop;
+	private int gemScrollH;
+	private List<Component> gemHoverTip;
+	private int gemHoverX;
+	private int gemHoverY;
+
+	/** Accessory bag panel flip, toggled by the Powers button. */
+	private boolean accessoryPowersFace;
+	private boolean accessoryFlipTarget;
+	private long accessoryFlipStartMs;
+	private int accessoryFlipX;
+	private int accessoryFlipY;
+	private int accessoryFlipW;
+	private int accessoryFlipH;
+	private final AccessoryPowersPanel accessoryPowers = new AccessoryPowersPanel();
+	private int accessoryTuningsX;
+	private int accessoryTuningsY;
+	private int accessoryTuningsW;
+	private int accessoryTuningsH;
+	private boolean accessoryTuningsHover;
+	/** Accessory bag panel swapped to the missing accessories list via the top-right toggle. */
+	private boolean accessoryMissingView;
+	private MissingAccessories.Result missingResult;
+	private long missingFamilyRevision = -1;
+	private boolean missingPricedAtCompute;
+	private boolean missingRecipesAtCompute;
+	/** When true, missing list sorts by absolute net cost; otherwise by coins per MP. */
+	private boolean missingSortByNetPrice;
+	private List<MissingAccessories.Entry> missingOrdered;
+	private MissingAccessories.Result missingOrderedFor;
+	private boolean missingOrderedByNetPrice;
+	private int missingScroll;
+	private int missingMaxScroll;
+	private List<Component> missingHoverTip;
+	private final InventoryLoadoutCards loadoutCards = new InventoryLoadoutCards(this::drawSlot);
+	private List<Component> sackValueHoverTip;
+	/** Sack menu icons keyed by page so the stack cache doesn't grow every frame. */
+	private final Map<InventorySnapshot.Page, InventorySnapshot.Slot> sackMenuSlots = new IdentityHashMap<>();
+	private final ItemValueOverlay valueOverlay = new ItemValueOverlay();
+	private final Map<InventoryPane, WardrobeValuation.Cached> wardrobeValues = new EnumMap<>(InventoryPane.class);
+	private WardrobeValuation.Result wardrobeValue;
+	private boolean wardrobePriceLoading;
+	private int hoveredWardrobeColumn = -1;
+	private List<Component> wardrobeHoverTip;
+
+	public void apply(InventorySnapshot snapshot) {
+		this.snapshot = snapshot == null ? InventorySnapshot.empty() : snapshot;
+		this.pageIndex.clear();
+		this.wardrobeValues.clear();
+		this.wardrobeValue = null;
+		this.openSackIndex = null;
+		this.gemScroll = 0;
+		this.stackCache.clear();
+		this.sackMenuSlots.clear();
+		this.valueOverlay.close();
+		resetAccessoryFlip();
+		this.missingResult = null;
+		if (!this.pane.visibleOn(this.snapshot)) {
+			this.pane = InventoryPane.INVENTORY;
+		}
+		rebuildSearchIndex();
+		SkyBlockItemFactory.prefetch(this.snapshot);
+	}
+
+	public void setPane(InventoryPane pane) {
+		if (pane != null) {
+			if (this.pane != pane) {
+				resetAccessoryFlip();
+				this.valueOverlay.close();
+			}
+			this.pane = pane;
+			this.openSackIndex = null;
+		}
+	}
+
+	private void resetAccessoryFlip() {
+		this.accessoryPowersFace = false;
+		this.accessoryFlipTarget = false;
+		this.accessoryFlipStartMs = 0L;
+		this.accessoryFlipW = 0;
+		this.accessoryFlipH = 0;
+		this.accessoryTuningsW = 0;
+		this.accessoryTuningsH = 0;
+		this.accessoryTuningsHover = false;
+		this.accessoryMissingView = false;
+		this.missingSortByNetPrice = false;
+		this.missingScroll = 0;
+		this.missingMaxScroll = 0;
+		this.missingHoverTip = null;
+	}
+
+	public InventoryPane pane() {
+		return this.pane;
+	}
+
+	public List<InventoryPane> visiblePanes() {
+		List<InventoryPane> out = new ArrayList<>();
+		for (InventoryPane pane : InventoryPane.values()) {
+			if (pane.visibleOn(this.snapshot)) {
+				out.add(pane);
+			}
+		}
+		return out;
+	}
+
+	public void setSearchQuery(String query) {
+		String next = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+		if (next.equals(this.searchQuery)) {
+			return;
+		}
+		this.searchQuery = next;
+		rebuildSearchIndex();
+	}
+
+	/** True when this pane contains at least one search match. */
+	public boolean searchHighlightsPane(InventoryPane pane) {
+		return pane != null && this.searchPanes.contains(pane);
+	}
+
+	public void render(
+		GuiGraphicsExtractor g,
+		Font font,
+		int x,
+		int y,
+		int w,
+		int h,
+		int mouseX,
+		int mouseY,
+		int screenW,
+		int screenH
+	) {
+		this.hits.clear();
+		this.pageHits.clear();
+		this.hoveredSlot = null;
+		this.hoveredStack = ItemStack.EMPTY;
+		this.gemHoverTip = null;
+		this.accessoryPowers.clearHover();
+		this.accessoryTuningsHover = false;
+		this.missingHoverTip = null;
+		this.loadoutCards.clearHover();
+		this.sackValueHoverTip = null;
+		this.wardrobeHoverTip = null;
+		this.hoveredWardrobeColumn = -1;
+		this.wardrobeValue = null;
+		this.wardrobePriceLoading = false;
+
+		if (this.pane == InventoryPane.ACCESSORY_BAG) {
+			renderAccessoryBagPanel(g, font, x, y, w, h, mouseX, mouseY);
+			return;
+		}
+
+		PvDraw.innerPanel(g, x, y, w, h);
+
+		if (this.pane == InventoryPane.SACKS) {
+			renderSacks(g, font, x, y, w, h, mouseX, mouseY);
+			return;
+		}
+
+		boolean loadouts = this.pane == InventoryPane.LOADOUTS;
+		List<InventorySnapshot.Page> pages = loadouts ? List.of() : pagesFor(this.pane);
+		List<InventorySnapshot.Loadout> loadoutList = this.snapshot.loadouts();
+		int headerY = y + 6;
+		if (loadouts) {
+			int gridH = y + h - (PAGE_BTN + 10) - (headerY + font.lineHeight + 4 + PREVIEW_TOP_PAD);
+			int perPage = InventoryLoadoutCards.layout(w - 16, gridH, font.lineHeight).cardsPerPage();
+			if (perPage != this.loadoutsPerPage) {
+				this.loadoutsPerPage = perPage;
+				rebuildSearchIndex();
+			}
+		}
+		int pageCount = loadouts ? loadoutPageCount() : Math.max(1, pages.size());
+		int page = clampPage(this.pane, pageCount);
+		boolean multi = pageCount > 1;
+
+		String title = titleFor(loadouts, loadoutList, pages, page);
+		PvDraw.text(g, font, title, x + 8, headerY, PvDraw.COLOR_TEXT);
+
+		String unavailable = loadouts ? null : unavailableReason(this.pane);
+		if (unavailable != null) {
+			PvDraw.textCentered(g, font, unavailable, x + w / 2, y + h / 2 - font.lineHeight / 2, PvDraw.COLOR_MUTED);
+			return;
+		}
+
+		int metaTop = headerY + font.lineHeight + 4;
+		int previewTop = metaTop + PREVIEW_TOP_PAD;
+		int gridBottom = y + h - (multi ? PAGE_BTN + 10 : 6);
+		int previewH = Math.max(SLOT, gridBottom - previewTop);
+		int previewX = x + 8;
+		int previewW = w - 16;
+
+		if (loadouts) {
+			this.loadoutCards.render(g, font, previewX, previewTop, previewW, previewH, loadoutList, page, this.loadoutsPerPage, mouseX, mouseY);
+		} else if (this.pane == InventoryPane.INVENTORY) {
+			InventorySnapshot.Page current = pages.isEmpty()
+				? InventorySnapshot.emptyPage("Inventory", 9)
+				: pages.get(Math.min(page, pages.size() - 1));
+			drawPlayerInventory(g, font, previewX, previewTop, previewW, previewH, current.slots(), mouseX, mouseY);
+		} else {
+			InventorySnapshot.Page current = pages.isEmpty()
+				? InventorySnapshot.emptyPage(this.pane.label().getString(), 9)
+				: pages.get(Math.min(page, pages.size() - 1));
+			boolean markers = isWardrobePane();
+			drawGrid(
+				g,
+				font,
+				previewX,
+				previewTop,
+				previewW,
+				previewH,
+				current.columns(),
+				current.slots(),
+				markers,
+				markers ? current.equippedColumn() : -1,
+				mouseX,
+				mouseY
+			);
+			if (markers) {
+				updateWardrobeValue(pages);
+				drawWardrobeValue(g, font, x + 8, x + w - 8, headerY, title, page, current, mouseX, mouseY);
+			}
+		}
+
+		if (multi) {
+			Set<Integer> matches = this.searchPages.getOrDefault(this.pane, Set.of());
+			boolean highlightPrev = matches.stream().anyMatch(p -> p < page);
+			boolean highlightNext = matches.stream().anyMatch(p -> p > page);
+			drawPager(g, font, x, y + h - PAGE_BTN - 6, w, page, pageCount, mouseX, mouseY, highlightPrev, highlightNext, null);
+		}
+	}
+
+	/** Why a pane has nothing real to show (so it isn't drawn as a false empty grid), or null. */
+	private boolean isWardrobePane() {
+		return this.pane == InventoryPane.WARDROBE || this.pane == InventoryPane.EQUIPMENT_WARDROBE;
+	}
+
+	private void updateWardrobeValue(List<InventorySnapshot.Page> pages) {
+		if (!ItemPricer.isReady()) {
+			this.wardrobePriceLoading = true;
+			return;
+		}
+		var cached = this.wardrobeValues.get(this.pane);
+		if (cached == null || !WardrobeValuation.pricesMatch(cached)) {
+			cached = WardrobeValuation.calculateAsync(
+				pages, VyrivPriceCache.snapshot().revision(), SkyHelperPriceCache.snapshot().revision()
+			);
+			this.wardrobeValues.put(this.pane, cached);
+		}
+		this.wardrobePriceLoading = !cached.result().isDone() || !WardrobeValuation.pricesMatch(cached);
+		if (!this.wardrobePriceLoading) {
+			this.wardrobeValue = cached.result().getNow(null);
+		}
+	}
+
+	private void drawWardrobeValue(
+		GuiGraphicsExtractor g, Font font, int left, int right, int y, String title,
+		int page, InventorySnapshot.Page current, int mouseX, int mouseY
+	) {
+		String label = this.pane == InventoryPane.WARDROBE ? "Wardrobe value" : "Equipment value";
+		var total = this.wardrobeValue == null ? null : this.wardrobeValue.total();
+		String value = wardrobeValueText(total, false);
+		String prefix = label + ": ";
+		int valueX = right - font.width(value);
+		int labelX = valueX - font.width(prefix);
+		if (labelX < left + font.width(title) + 8) {
+			labelX = valueX;
+			prefix = "";
+		}
+		if (labelX >= left + font.width(title) + 8) {
+			PvDraw.text(g, font, prefix, labelX, y, PvDraw.COLOR_MUTED);
+			PvDraw.text(g, font, value, valueX, y, wardrobeValueColor(total));
+			if (mouseX >= labelX && mouseX < right && mouseY >= y && mouseY < y + font.lineHeight) {
+				this.wardrobeHoverTip = wardrobeValueTip(label, "All pages", total);
+			}
+		}
+		int column = this.hoveredWardrobeColumn;
+		if (column >= 0) {
+			var set = this.wardrobeValue == null || page >= this.wardrobeValue.pages().size()
+				? null : this.wardrobeValue.pages().get(page).get(column);
+			String status = current.equippedColumn() == column ? "Equipped" : "Unequipped";
+			this.wardrobeHoverTip = wardrobeValueTip("Set value", status, set);
+		}
+	}
+
+	private List<Component> wardrobeValueTip(String label, String detail, WardrobeValuation.Summary summary) {
+		var lines = new ArrayList<Component>();
+		lines.add(PvDraw.styled(label, PvDraw.COLOR_TEXT, true));
+		lines.add(PvDraw.styled(detail, PvDraw.COLOR_MUTED, false));
+		lines.add(PvDraw.styled(wardrobeValueText(summary, true), wardrobeValueColor(summary), false));
+		return lines;
+	}
+
+	private String wardrobeValueText(WardrobeValuation.Summary summary, boolean exact) {
+		if (summary == null) return this.wardrobePriceLoading ? "Loading prices" : "Price unavailable";
+		if (summary.items() == 0) return this.snapshot.inventoryApi() ? "Empty" : "Inventory unavailable";
+		if (summary.coins() <= 0) return "Price unavailable";
+		long coins = Math.round(summary.coins());
+		return exact ? FormatUtil.commas(coins) + " coins" : FormatUtil.shortCoins(coins);
+	}
+
+	private static int wardrobeValueColor(WardrobeValuation.Summary summary) {
+		return summary != null && summary.coins() > 0 ? PvDraw.COLOR_GOLD : PvDraw.COLOR_MUTED;
+	}
+
+	private String unavailableReason(InventoryPane pane) {
+		return switch (pane) {
+			case PERSONAL_VAULT -> !this.snapshot.inventoryApi()
+				? Component.translatable("betterpv.inv.state.api_off").getString()
+				: !this.snapshot.personalVaultPresent()
+					? Component.translatable("betterpv.inv.state.vault_locked").getString()
+					: null;
+			case TIME_POCKET -> !this.snapshot.inventoryApi()
+				? Component.translatable("betterpv.inv.state.api_off").getString()
+				: !this.snapshot.timePocketPresent()
+					? Component.translatable("betterpv.inv.state.not_in_api").getString()
+					: null;
+			default -> null;
+		};
+	}
+
+	/** Sack menu (NEU sack skulls) or a single opened sack’s contents. */
+	private void renderSacks(GuiGraphicsExtractor g, Font font, int x, int y, int w, int h, int mouseX, int mouseY) {
+		List<InventorySnapshot.Page> sackPages = this.snapshot.sacks();
+		boolean inSack = this.openSackIndex != null
+			&& this.openSackIndex >= 0
+			&& this.openSackIndex < sackPages.size();
+
+		int headerY = y + 6;
+		String title = inSack ? sackPages.get(this.openSackIndex).title() : "Sacks";
+		PvDraw.text(g, font, title, x + 8, headerY, PvDraw.COLOR_TEXT);
+
+		int previewTop = headerY + font.lineHeight + 4 + PREVIEW_TOP_PAD;
+		boolean footer = inSack || sackMenuPageCount(sackPages) > 1;
+		int gridBottom = y + h - (footer ? PAGE_BTN + 10 : 6);
+		int previewH = Math.max(SLOT, gridBottom - previewTop);
+		int previewX = x + 8;
+		int previewW = w - 16;
+
+		if (inSack) {
+			InventorySnapshot.Page current = sackPages.get(this.openSackIndex);
+			if ("Gemstone".equalsIgnoreCase(current.title())) {
+				drawGemstoneMatrix(g, font, previewX, previewTop, previewW, previewH, current.slots(), mouseX, mouseY);
+			} else {
+				drawGrid(
+					g, font, previewX, previewTop, previewW, previewH,
+					current.columns(), current.slots(), false, -1, mouseX, mouseY
+				);
+			}
+			drawSackValueHeader(g, font, x + w - 8, headerY, current, sackValues().get(this.openSackIndex), mouseX, mouseY);
+			int backX = x + 8;
+			int backY = y + h - PAGE_BTN - 6;
+			drawPageButton(g, font, backX, backY, "<", mouseX, mouseY, true, false, () -> this.openSackIndex = null);
+			PvDraw.textCentered(
+				g, font, "Sacks",
+				x + w / 2,
+				PvDraw.centeredTextY(font, backY, PAGE_BTN),
+				PvDraw.COLOR_MUTED
+			);
+			return;
+		}
+
+		int menuPages = sackMenuPageCount(sackPages);
+		int page = clampPage(this.pane, menuPages);
+		drawSackMenu(g, font, previewX, previewTop, previewW, previewH, sackPages, page, mouseX, mouseY);
+		if (menuPages > 1) {
+			int perPage = sackMenuSlotsPerPage();
+			Set<Integer> matches = this.searchPages.getOrDefault(this.pane, Set.of());
+			boolean highlightPrev = matches.stream().anyMatch(sackIdx -> sackIdx / perPage < page);
+			boolean highlightNext = matches.stream().anyMatch(sackIdx -> sackIdx / perPage > page);
+			drawPager(g, font, x, y + h - PAGE_BTN - 6, w, page, menuPages, mouseX, mouseY, highlightPrev, highlightNext, null);
+		}
+	}
+
+	private int sackMenuPageCount(List<InventorySnapshot.Page> sackPages) {
+		int total = Math.max(0, sackPages.size());
+		int perPage = sackMenuSlotsPerPage();
+		return Math.max(1, (total + perPage - 1) / perPage);
+	}
+
+	private int sackMenuSlotsPerPage() {
+		// Match drawGrid capacity for a typical preview (~6 rows × 9 cols).
+		return 9 * 6;
+	}
+
+	private void drawSackMenu(
+		GuiGraphicsExtractor g,
+		Font font,
+		int x,
+		int y,
+		int w,
+		int h,
+		List<InventorySnapshot.Page> sackPages,
+		int page,
+		int mouseX,
+		int mouseY
+	) {
+		if (sackPages.isEmpty()) {
+			String key = this.snapshot.inventoryApi() ? "betterpv.inv.state.no_sacks" : "betterpv.inv.state.api_off";
+			PvDraw.textCentered(g, font, Component.translatable(key).getString(), x + w / 2, y + h / 2, PvDraw.COLOR_MUTED);
+			return;
+		}
+		int cols = 9;
+		int perPage = sackMenuSlotsPerPage();
+		int start = page * perPage;
+		int end = Math.min(sackPages.size(), start + perPage);
+		List<InventorySnapshot.Slot> menuSlots = new ArrayList<>(end - start);
+		for (int i = start; i < end; i++) {
+			menuSlots.add(sackMenuSlot(sackPages.get(i)));
+		}
+		drawGrid(g, font, x, y, w, h, cols, menuSlots, false, -1, mouseX, mouseY);
+
+		// Click targets: open the corresponding sack (drawGrid only adds tooltip hits).
+		int rows = Math.max(1, (menuSlots.size() + cols - 1) / cols);
+		int statusReserve = 0;
+		int maxRows = Math.max(1, (h - GRID_PAD - statusReserve + SLOT_GAP) / (SLOT + SLOT_GAP));
+		rows = Math.min(rows, maxRows);
+		int gridW = cols * SLOT + (cols - 1) * SLOT_GAP;
+		int gridH = rows * SLOT + (rows - 1) * SLOT_GAP;
+		int startX = x + Math.max(GRID_PAD, (w - gridW) / 2);
+		int startY = y + Math.max(GRID_PAD, (h - gridH) / 2);
+		int shown = Math.min(menuSlots.size(), cols * rows);
+		for (int i = 0; i < shown; i++) {
+			int sackIndex = start + i;
+			int col = i % cols;
+			int row = i / cols;
+			int sx = startX + col * (SLOT + SLOT_GAP);
+			int sy = startY + row * (SLOT + SLOT_GAP);
+			boolean searchHit = this.searchPages.getOrDefault(this.pane, Set.of()).contains(sackIndex);
+			if (searchHit) {
+				g.outline(sx, sy, SLOT, SLOT, SEARCH_HIGHLIGHT);
+			}
+			this.pageHits.add(new RunnableHit(sx, sy, SLOT, SLOT, () -> this.openSackIndex = sackIndex));
+		}
+	}
+
+	private List<SackValue> sackValues() {
+		return SackValue.compute(this.snapshot.sacks(), ItemPricer::materialPrice, SkyBlockItemFactory::plainDisplayName);
+	}
+
+	private void drawSackValueHeader(
+		GuiGraphicsExtractor g,
+		Font font,
+		int right,
+		int y,
+		InventorySnapshot.Page page,
+		SackValue value,
+		int mouseX,
+		int mouseY
+	) {
+		if (value == null || !value.known()) {
+			return;
+		}
+		String label = "Sack value: ";
+		String coins = FormatUtil.shortCoins(Math.round(value.total()));
+		int w = font.width(label) + font.width(coins);
+		int left = right - w;
+		boolean hover = mouseX >= left && mouseX < right && mouseY >= y - 2 && mouseY < y + font.lineHeight + 2;
+		PvDraw.text(g, font, label, left, y, hover ? PvDraw.COLOR_TEXT : PvDraw.COLOR_MUTED);
+		PvDraw.text(g, font, coins, left + font.width(label), y, PvDraw.COLOR_GOLD);
+		if (hover) {
+			this.sackValueHoverTip = ItemTooltipEnricher.sackValueLines(value, true);
+		}
+		InventorySnapshot.Slot icon = sackMenuSlot(page);
+		this.pageHits.add(new RunnableHit(left, y - 2, w, font.lineHeight + 4, () -> this.valueOverlay.open(
+			page.title() + " Sack", cachedStack(icon), icon.id(), value.breakdown(), "Sack value"
+		)));
+	}
+
+	private InventorySnapshot.Slot sackMenuSlot(InventorySnapshot.Page page) {
+		return this.sackMenuSlots.computeIfAbsent(page, this::buildSackMenuSlot);
+	}
+
+	private InventorySnapshot.Slot buildSackMenuSlot(InventorySnapshot.Page page) {
+		String title = page == null || page.title() == null || page.title().isBlank() ? "Sack" : page.title();
+		String itemId = NeuRepoCache.sackItemId(title);
+		if (itemId != null && !itemId.isBlank()) {
+			return new InventorySnapshot.Slot(itemId, 1, List.of(), title, null, null, null);
+		}
+		String icon = "CHEST";
+		for (InventorySnapshot.Slot slot : page == null ? List.<InventorySnapshot.Slot>of() : page.slots()) {
+			if (slot != null && !slot.isEmpty()) {
+				icon = slot.id();
+				break;
+			}
+		}
+		return new InventorySnapshot.Slot(icon, 1, List.of(
+			"\u00a77Sack items that aren't in any",
+			"\u00a77known sack list."
+		), "\u00a7f" + title, null, null, null);
+	}
+
+	/** Drawn after the right button panel so tips are never covered by it. */
+	public void renderTooltip(GuiGraphicsExtractor g, Font font, int mouseX, int mouseY, int screenW, int screenH) {
+		if (this.valueOverlay.isOpen()) {
+			return;
+		}
+		if (this.gemHoverTip != null && !this.gemHoverTip.isEmpty()) {
+			PvTooltip.drawComponents(g, font, this.gemHoverTip, mouseX, mouseY, screenW, screenH);
+			return;
+		}
+		if (this.missingHoverTip != null && !this.missingHoverTip.isEmpty()) {
+			PvTooltip.drawComponents(g, font, this.missingHoverTip, mouseX, mouseY, screenW, screenH);
+			return;
+		}
+		List<Component> loadoutTip = this.loadoutCards.hoverTip();
+		if (loadoutTip != null && !loadoutTip.isEmpty()) {
+			PvTooltip.drawComponents(g, font, loadoutTip, mouseX, mouseY, screenW, screenH);
+			return;
+		}
+		if (this.accessoryTuningsHover) {
+			List<Component> tip = accessoryTuningsTooltip();
+			if (tip != null && !tip.isEmpty()) {
+				PvTooltip.drawComponents(g, font, tip, mouseX, mouseY, screenW, screenH);
+				return;
+			}
+		}
+		if (this.accessoryPowers.hoverTip() != null) {
+			PvTooltip.drawStyled(g, font, this.accessoryPowers.hoverTip(), mouseX, mouseY, screenW, screenH);
+			return;
+		}
+		if (this.sackValueHoverTip != null && !this.sackValueHoverTip.isEmpty()) {
+			PvTooltip.drawComponents(g, font, this.sackValueHoverTip, mouseX, mouseY, screenW, screenH);
+			return;
+		}
+		if (this.wardrobeHoverTip != null) {
+			PvTooltip.drawComponents(g, font, this.wardrobeHoverTip, mouseX, mouseY, screenW, screenH);
+			return;
+		}
+		if (this.hoveredSlot != null && !this.hoveredStack.isEmpty()) {
+			int sackIndex = sackMenuIndex(this.hoveredSlot);
+			List<Component> tip;
+			if (sackIndex >= 0) {
+				tip = new ArrayList<>(SkyBlockItemFactory.tooltipLines(this.hoveredSlot, this.hoveredStack, false));
+				ItemTooltipEnricher.appendSackValue(tip, sackValues().get(sackIndex));
+			} else if (isWardrobePane()) {
+				tip = SkyBlockItemFactory.tooltipLines(this.hoveredSlot, this.hoveredStack, false);
+				var item = this.wardrobeValue == null ? null : this.wardrobeValue.items().get(this.hoveredSlot);
+				ItemTooltipEnricher.appendWardrobeValue(tip, item, this.wardrobePriceLoading);
+			} else {
+				tip = SkyBlockItemFactory.tooltipLines(this.hoveredSlot, this.hoveredStack);
+			}
+			PvTooltip.drawComponents(g, font, tip, mouseX, mouseY, screenW, screenH);
+		}
+	}
+
+	private int sackMenuIndex(InventorySnapshot.Slot slot) {
+		if (this.pane != InventoryPane.SACKS || this.openSackIndex != null) {
+			return -1;
+		}
+		List<InventorySnapshot.Page> pages = this.snapshot.sacks();
+		for (int i = 0; i < pages.size(); i++) {
+			if (this.sackMenuSlots.get(pages.get(i)) == slot) {
+				return i;
+			}
+		}
+		return -1;
+	}
+
+	public void renderOverlay(GuiGraphicsExtractor g, Font font, int screenW, int screenH, int mouseX, int mouseY) {
+		this.valueOverlay.render(g, font, screenW, screenH, mouseX, mouseY);
+	}
+
+	public boolean mouseClicked(double mx, double my) {
+		if (this.valueOverlay.isOpen()) {
+			return this.valueOverlay.mouseClicked(mx, my);
+		}
+		for (RunnableHit hit : this.pageHits) {
+			if (mx >= hit.x && mx < hit.x + hit.w && my >= hit.y && my < hit.y + hit.h) {
+				hit.action.run();
+				return true;
+			}
+		}
+		for (SlotHit hit : this.hits) {
+			if (mx >= hit.x && mx < hit.x + hit.w && my >= hit.y && my < hit.y + hit.h) {
+				openItemValue(hit.slot(), hit.stack());
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private void toggleAccessoryPowers() {
+		if (this.accessoryFlipStartMs != 0L || !canFlipAccessoryPowers()) {
+			return;
+		}
+		this.accessoryFlipTarget = !this.accessoryPowersFace;
+		this.accessoryFlipStartMs = System.currentTimeMillis();
+	}
+
+	private void openItemValue(InventorySnapshot.Slot slot, ItemStack stack) {
+		if (slot == null || slot.isEmpty()) {
+			return;
+		}
+		ItemWorth.Breakdown breakdown = isWardrobePane()
+			? (this.wardrobeValue == null ? null : this.wardrobeValue.items().get(slot))
+			: ItemTooltipEnricher.itemBreakdown(slot);
+		if (breakdown == null || (isWardrobePane() && breakdown.total() <= 0)) return;
+		String title = slot.displayName() != null && !slot.displayName().isBlank()
+			? slot.displayName().replaceAll("§.", "").trim()
+			: SkyBlockItemFactory.plainDisplayName(slot.id());
+		this.valueOverlay.open(title, stack, slot.id(), breakdown);
+	}
+
+	public boolean mouseScrolled(double mouseX, double mouseY, double scrollY) {
+		if (this.valueOverlay.isOpen()) {
+			return this.valueOverlay.mouseScrolled(scrollY);
+		}
+		if (this.pane == InventoryPane.ACCESSORY_BAG && this.accessoryMissingView) {
+			if (this.missingMaxScroll <= 0
+				|| mouseX < this.accessoryFlipX || mouseX >= this.accessoryFlipX + this.accessoryFlipW
+				|| mouseY < this.accessoryFlipY || mouseY >= this.accessoryFlipY + this.accessoryFlipH) {
+				return false;
+			}
+			int before = this.missingScroll;
+			this.missingScroll = Math.max(0, Math.min(this.missingMaxScroll,
+				this.missingScroll + (scrollY > 0 ? -MISSING_ROW : MISSING_ROW)));
+			return this.missingScroll != before;
+		}
+		if (this.pane == InventoryPane.SACKS && this.openSackIndex != null) {
+			if (this.gemMaxScroll > 0 && isOpenGemstoneSack()) {
+				int before = this.gemScroll;
+				if (scrollY > 0) {
+					this.gemScroll = Math.max(0, this.gemScroll - (SLOT + SLOT_GAP));
+				} else if (scrollY < 0) {
+					this.gemScroll = Math.min(this.gemMaxScroll, this.gemScroll + (SLOT + SLOT_GAP));
+				}
+				return this.gemScroll != before;
+			}
+			return false;
+		}
+		int size;
+		if (this.pane == InventoryPane.LOADOUTS) {
+			size = loadoutPageCount();
+		} else if (this.pane == InventoryPane.SACKS) {
+			size = sackMenuPageCount(this.snapshot.sacks());
+		} else {
+			size = Math.max(1, pagesFor(this.pane).size());
+		}
+		if (size <= 1) {
+			return false;
+		}
+		int page = clampPage(this.pane, size);
+		if (scrollY > 0 && page > 0) {
+			this.pageIndex.put(this.pane, page - 1);
+			return true;
+		}
+		if (scrollY < 0 && page < size - 1) {
+			this.pageIndex.put(this.pane, page + 1);
+			return true;
+		}
+		return false;
+	}
+
+	private String titleFor(
+		boolean loadouts,
+		List<InventorySnapshot.Loadout> loadoutList,
+		List<InventorySnapshot.Page> pages,
+		int page
+	) {
+		if (loadouts) {
+			return "Loadouts";
+		}
+		if (pages.isEmpty()) {
+			return this.pane.label().getString();
+		}
+		return pages.get(Math.min(page, pages.size() - 1)).title();
+	}
+
+	private void drawAccessoryMeta(
+		GuiGraphicsExtractor g,
+		Font font,
+		int x,
+		int y,
+		int w,
+		InventorySnapshot.AccessoryInfo info,
+		int mouseX,
+		int mouseY
+	) {
+		this.accessoryTuningsW = 0;
+		this.accessoryTuningsH = 0;
+		this.accessoryTuningsHover = false;
+		if (info == null) {
+			return;
+		}
+
+		MutableComponent line1 = Component.empty();
+		line1.append(PvDraw.styled("MP ", PvDraw.COLOR_MUTED, false));
+		line1.append(PvDraw.styled(FormatUtil.commas(info.magicalPower()), 0xFF55FFFF, true));
+		line1.append(PvDraw.styled("  ·  Power ", PvDraw.COLOR_MUTED, false));
+		line1.append(SkyBlockStats.powerName(info.selectedPower()));
+		if (info.bagUpgrades() > 0) {
+			line1.append(PvDraw.styled(" · Upgrades ", PvDraw.COLOR_MUTED, false));
+			line1.append(PvDraw.styled(String.valueOf(info.bagUpgrades()), PvDraw.COLOR_GOLD, true));
+		}
+		PvDraw.text(g, font, trimComponent(font, line1, w), x, y);
+
+		int tuningsY = y + font.lineHeight + 2;
+		int color = PvDraw.COLOR_MUTED;
+		Component tunings = Component.literal("Tunings").setStyle(
+			Style.EMPTY
+				.withColor(net.minecraft.network.chat.TextColor.fromRgb(color & 0xFFFFFF))
+				.withUnderlined(true)
+		);
+		int tuningsW = font.width(tunings);
+		boolean hover = mouseX >= x && mouseX < x + tuningsW
+			&& mouseY >= tuningsY && mouseY < tuningsY + font.lineHeight;
+		if (hover) {
+			tunings = Component.literal("Tunings").setStyle(
+				Style.EMPTY
+					.withColor(net.minecraft.network.chat.TextColor.fromRgb(PvDraw.COLOR_ACCENT & 0xFFFFFF))
+					.withUnderlined(true)
+			);
+			tuningsW = font.width(tunings);
+		}
+		this.accessoryTuningsX = x;
+		this.accessoryTuningsY = tuningsY;
+		this.accessoryTuningsW = tuningsW;
+		this.accessoryTuningsH = font.lineHeight;
+		this.accessoryTuningsHover = hover;
+		PvDraw.text(g, font, tunings, x, tuningsY);
+	}
+
+	private List<Component> accessoryTuningsTooltip() {
+		InventorySnapshot.AccessoryInfo info = this.snapshot.accessoryInfo();
+		List<Component> lines = new ArrayList<>();
+		lines.add(PvDraw.styled("Tunings", PvDraw.COLOR_TEXT, true));
+		if (info == null || info.tunings().isEmpty()) {
+			lines.add(PvDraw.styled("No saved tunings", PvDraw.COLOR_MUTED, false));
+			return lines;
+		}
+		for (InventorySnapshot.TuningTemplate template : info.tunings()) {
+			MutableComponent line = Component.empty();
+			line.append(PvDraw.styled("#" + template.slot() + " ", PvDraw.COLOR_MUTED, false));
+			line.append(SkyBlockStats.tuningStats(template.stats()));
+			lines.add(line);
+		}
+		return lines;
+	}
+
+	/** Whole left inventory panel flips: border, content, and pager. */
+	private void renderAccessoryBagPanel(
+		GuiGraphicsExtractor g,
+		Font font,
+		int x,
+		int y,
+		int w,
+		int h,
+		int mouseX,
+		int mouseY
+	) {
+		List<InventorySnapshot.Page> pages = pagesFor(InventoryPane.ACCESSORY_BAG);
+		int pageCount = Math.max(1, pages.size());
+		int page = clampPage(this.pane, pageCount);
+		boolean multi = pageCount > 1 && !showingAccessoryPowersFace() && !this.accessoryMissingView;
+
+		float flipProgress = 0F;
+		boolean animating = this.accessoryFlipStartMs != 0L;
+		if (animating) {
+			flipProgress = Math.min(1F, (System.currentTimeMillis() - this.accessoryFlipStartMs) / (float) FLIP_MS);
+			if (flipProgress >= 1F) {
+				this.accessoryPowersFace = this.accessoryFlipTarget;
+				this.accessoryFlipStartMs = 0L;
+				animating = false;
+				flipProgress = 0F;
+			}
+		}
+		float eased = animating ? easeInOutCubic(flipProgress) : 0F;
+		float angle = eased * (float) Math.PI;
+		boolean showPowers = animating
+			? (Math.cos(angle) < 0.0 ? this.accessoryFlipTarget : this.accessoryPowersFace)
+			: this.accessoryPowersFace;
+		int contentX = x + ACCESSORY_PAD_X;
+		int contentY = y + ACCESSORY_PAD_Y;
+		int contentW = w - 2 * ACCESSORY_PAD_X;
+		String backLabel = "Accessory Bag";
+		StatusTileGrid powersGrid = null;
+		int powersHeader = 0;
+		if (showPowers) {
+			this.accessoryPowers.apply(this.snapshot.accessoryInfo());
+			powersHeader = this.accessoryPowers.headerHeight(font, contentW, panelButtonWidth(font, backLabel));
+			powersGrid = AccessoryPowersPanel.layout(contentW, h - 2 * ACCESSORY_PAD_Y - powersHeader);
+			h = 2 * ACCESSORY_PAD_Y + powersHeader + powersGrid.height();
+		}
+		this.accessoryFlipX = x;
+		this.accessoryFlipY = y;
+		this.accessoryFlipW = w;
+		this.accessoryFlipH = h;
+		float scaleX = 1F;
+		float scaleY = 1F;
+		if (animating) {
+			scaleX = Math.max(0.04F, Math.abs((float) Math.cos(angle)));
+			scaleY = 1F - (1F - scaleX) * 0.06F;
+		}
+
+		float cxFlip = x + w / 2F;
+		float cyFlip = y + h / 2F;
+		g.pose().pushMatrix();
+		g.pose().translate(cxFlip, cyFlip);
+		g.pose().scale(scaleX, scaleY);
+		g.pose().translate(-cxFlip, -cyFlip);
+
+		PvDraw.innerPanel(g, x, y, w, h);
+
+		int contentBottom = y + h - (multi ? PAGE_BTN + 10 : ACCESSORY_PAD_Y);
+		int contentH = Math.max(SLOT, contentBottom - contentY);
+
+		if (showPowers) {
+			this.accessoryTuningsW = 0;
+			this.accessoryTuningsH = 0;
+			this.accessoryTuningsHover = false;
+			drawPanelButton(g, font, backLabel, contentX + contentW, contentY,
+				mouseX, mouseY, !animating, this::toggleAccessoryPowers);
+			this.accessoryPowers.render(g, font, contentX, contentY, powersHeader,
+				powersGrid, mouseX, mouseY, !animating);
+		} else if (this.accessoryMissingView) {
+			int toggleW = drawAccessoryViewToggle(g, font, contentX + contentW, contentY, mouseX, mouseY, !animating);
+			String sortLabel = this.missingSortByNetPrice ? "By /MP" : "By Price";
+			toggleW += 4 + drawPanelButton(g, font, sortLabel, contentX + contentW - toggleW - 4, contentY,
+				mouseX, mouseY, !animating, this::toggleMissingSort);
+			this.accessoryTuningsW = 0;
+			this.accessoryTuningsH = 0;
+			this.accessoryTuningsHover = false;
+			drawAccessoryMissingFace(g, font, contentX, contentY, contentW, contentH, toggleW, mouseX, mouseY);
+		} else {
+			int toggleW = drawAccessoryViewToggle(g, font, contentX + contentW, contentY, mouseX, mouseY, !animating);
+			if (canFlipAccessoryPowers()) {
+				toggleW += 4 + drawPanelButton(g, font, "Powers", contentX + contentW - toggleW - 4, contentY,
+					mouseX, mouseY, !animating, this::toggleAccessoryPowers);
+			}
+			String title = titleFor(false, List.of(), pages, page);
+			PvDraw.text(g, font, trimToWidth(font, title, contentW - toggleW - 6), contentX, contentY, PvDraw.COLOR_TEXT);
+			int metaTop = contentY + font.lineHeight + 4;
+			drawAccessoryMeta(g, font, contentX, metaTop, contentW, this.snapshot.accessoryInfo(), mouseX, mouseY);
+			int previewTop = metaTop + font.lineHeight + 2 + font.lineHeight + 6;
+			int previewH = Math.max(SLOT, contentY + contentH - previewTop);
+			InventorySnapshot.Page current = pages.isEmpty()
+				? InventorySnapshot.emptyPage("Accessory Bag", 9)
+				: pages.get(Math.min(page, pages.size() - 1));
+			drawGrid(
+				g, font, contentX, previewTop, contentW, previewH,
+				current.columns(), current.slots(), false, -1, mouseX, mouseY, false
+			);
+			if (multi) {
+				Set<Integer> matches = this.searchPages.getOrDefault(this.pane, Set.of());
+				boolean highlightPrev = matches.stream().anyMatch(p -> p < page);
+				boolean highlightNext = matches.stream().anyMatch(p -> p > page);
+				drawPager(
+					g, font, x, y + h - PAGE_BTN - 6, w, page, pageCount,
+					mouseX, mouseY, highlightPrev, highlightNext, null
+				);
+			}
+		}
+
+		g.pose().popMatrix();
+	}
+
+	/** Top-right "Missing" / "Accessory Bag" toggle. Returns its width so titles can avoid it. */
+	private int drawAccessoryViewToggle(
+		GuiGraphicsExtractor g, Font font, int rightX, int y, int mouseX, int mouseY, boolean clickable
+	) {
+		String label = this.accessoryMissingView ? "Accessory Bag" : "Missing";
+		return drawPanelButton(g, font, label, rightX, y, mouseX, mouseY, clickable, this::toggleAccessoryMissingView);
+	}
+
+	private int drawPanelButton(
+		GuiGraphicsExtractor g, Font font, String label, int rightX, int y, int mouseX, int mouseY,
+		boolean clickable, Runnable action
+	) {
+		int bw = panelButtonWidth(font, label);
+		int bh = font.lineHeight + 4;
+		int bx = rightX - bw;
+		int by = y - 2;
+		boolean hovered = clickable && mouseX >= bx && mouseX < bx + bw && mouseY >= by && mouseY < by + bh;
+		PvDraw.fill(g, bx, by, bw, bh, hovered ? 0xFF2A3A55 : 0xFF16161E);
+		g.outline(bx, by, bw, bh, hovered ? PvDraw.COLOR_ACCENT : PvDraw.COLOR_BORDER);
+		PvDraw.textCentered(g, font, label, bx + bw / 2, PvDraw.centeredTextY(font, by, bh), PvDraw.COLOR_TEXT);
+		if (clickable) {
+			this.pageHits.add(new RunnableHit(bx, by, bw, bh, action));
+		}
+		return bw;
+	}
+
+	private static int panelButtonWidth(Font font, String label) {
+		return font.width(label) + 10;
+	}
+
+	private void toggleAccessoryMissingView() {
+		this.accessoryMissingView = !this.accessoryMissingView;
+		this.missingScroll = 0;
+		this.missingHoverTip = null;
+	}
+
+	private void toggleMissingSort() {
+		this.missingSortByNetPrice = !this.missingSortByNetPrice;
+		this.missingScroll = 0;
+		this.missingHoverTip = null;
+	}
+
+	private MissingAccessories.Result missingAccessories() {
+		long familyRevision = dev.vy.betterpv.client.data.MagicalPowerCalculator.accessoryFamilyRevision();
+		boolean pricesReady = ItemPricer.isReady();
+		boolean recipesReady = NeuRepoCache.isReady();
+		if (this.missingResult != null && this.missingFamilyRevision == familyRevision && (this.missingPricedAtCompute || !pricesReady)
+			&& (this.missingRecipesAtCompute || !recipesReady)) {
+			return this.missingResult;
+		}
+		if (HypixelItemsCache.allItems().isEmpty()) {
+			HypixelItemsCache.requestIfEmpty();
+			return null;
+		}
+		List<MissingAccessories.OwnedAccessory> owned = missingAccessoryOwnership();
+		this.missingResult = MissingAccessories.compute(new MissingAccessories.Profile(
+			owned,
+			this.snapshot.inventoryApi(),
+			this.snapshot.accessoryInfo().riftPrismConsumed()
+		));
+		this.missingPricedAtCompute = pricesReady;
+		this.missingFamilyRevision = dev.vy.betterpv.client.data.MagicalPowerCalculator.accessoryFamilyRevision();
+		this.missingRecipesAtCompute = recipesReady;
+		List<String> ids = new ArrayList<>(this.missingResult.entries().size());
+		for (MissingAccessories.Entry entry : this.missingResult.entries()) {
+			ids.add(entry.id());
+		}
+		SkyBlockItemFactory.prefetchIds(ids);
+		return this.missingResult;
+	}
+
+	/** All decoded places an accessory can be stored, so higher family tiers outside the bag suppress false upgrades. */
+	private List<MissingAccessories.OwnedAccessory> missingAccessoryOwnership() {
+		List<MissingAccessories.OwnedAccessory> owned = new ArrayList<>();
+		addOwnedAccessories(owned, this.snapshot.inventory(), "Inventory");
+		for (InventorySnapshot.Page page : this.snapshot.accessoryBag()) {
+			addOwnedAccessories(owned, page, MissingAccessories.ACCESSORY_BAG);
+		}
+		for (InventorySnapshot.Page page : this.snapshot.enderChest()) {
+			addOwnedAccessories(owned, page, "Ender Chest");
+		}
+		for (InventorySnapshot.Page page : this.snapshot.backpacks()) {
+			addOwnedAccessories(owned, page, page.title());
+		}
+		if (this.snapshot.personalVaultPresent()) {
+			addOwnedAccessories(owned, this.snapshot.personalVault(), "Personal Vault");
+		}
+		if (this.snapshot.timePocketPresent()) {
+			addOwnedAccessories(owned, this.snapshot.timePocket(), "Time Pocket");
+		}
+		return owned;
+	}
+
+	private static void addOwnedAccessories(
+		List<MissingAccessories.OwnedAccessory> owned, InventorySnapshot.Page page, String location
+	) {
+		if (page == null) {
+			return;
+		}
+		for (InventorySnapshot.Slot slot : page.slots()) {
+			MissingAccessories.OwnedAccessory accessory = MissingAccessories.OwnedAccessory.fromSlot(slot, location);
+			if (accessory != null) {
+				owned.add(accessory);
+			}
+		}
+	}
+
+	private void drawAccessoryMissingFace(
+		GuiGraphicsExtractor g, Font font, int x, int y, int w, int h, int toggleW, int mouseX, int mouseY
+	) {
+		PvDraw.text(g, font, trimToWidth(font, "Missing Accessories", w - toggleW - 6), x, y, PvDraw.COLOR_TEXT);
+		MissingAccessories.Result result = missingAccessories();
+		if (result == null) {
+			PvDraw.textCentered(g, font, "Loading item data...", x + w / 2, y + h / 2, PvDraw.COLOR_MUTED);
+			return;
+		}
+
+		int metaY = y + font.lineHeight + 4;
+		MutableComponent cost = Component.empty();
+		cost.append(PvDraw.styled("Cost to max ", PvDraw.COLOR_MUTED, false));
+		cost.append(PvDraw.styled(FormatUtil.shortCoins(result.costToMax()), PvDraw.COLOR_GOLD, true));
+		cost.append(PvDraw.styled("  ·  ", PvDraw.COLOR_MUTED, false));
+		cost.append(PvDraw.styled("+" + FormatUtil.commas(result.mpToMax()) + " MP", 0xFF55FFFF, true));
+		PvDraw.text(g, font, trimComponent(font, cost, w), x, metaY);
+
+		int countY = metaY + font.lineHeight + 2;
+		String count = FormatUtil.commas(result.entries().size()) + " missing";
+		if (result.unpricedTop() > 0) {
+			count += "  ·  " + FormatUtil.commas(result.unpricedTop()) + " unpriced";
+		}
+		if (result.unknownStates() > 0) {
+			count += "  ·  " + FormatUtil.commas(result.unknownStates()) + " unknown";
+		}
+		PvDraw.text(g, font, trimToWidth(font, count, w), x, countY, PvDraw.COLOR_MUTED);
+
+		int listTop = countY + font.lineHeight + 6;
+		int listH = Math.max(0, y + h - listTop);
+		if (this.missingOrdered == null || this.missingOrderedFor != result
+			|| this.missingOrderedByNetPrice != this.missingSortByNetPrice) {
+			this.missingOrdered = MissingAccessories.ordered(result.entries(), this.missingSortByNetPrice
+				? MissingAccessories.byNetCost()
+				: MissingAccessories.byCoinsPerMp());
+			this.missingOrderedFor = result;
+			this.missingOrderedByNetPrice = this.missingSortByNetPrice;
+		}
+		List<MissingAccessories.Entry> entries = this.missingOrdered;
+		this.missingMaxScroll = Math.max(0, entries.size() * MISSING_ROW - listH);
+		this.missingScroll = Math.min(this.missingScroll, this.missingMaxScroll);
+		if (entries.isEmpty()) {
+			PvDraw.textCentered(g, font, "Nothing missing", x + w / 2, listTop + listH / 2 - font.lineHeight / 2, PvDraw.COLOR_MUTED);
+			return;
+		}
+
+		boolean overList = mouseX >= x && mouseX < x + w && mouseY >= listTop && mouseY < listTop + listH;
+		g.enableScissor(x, listTop, x + w, listTop + listH);
+		for (int i = 0; i < entries.size(); i++) {
+			int rowY = listTop + i * MISSING_ROW - this.missingScroll;
+			if (rowY + MISSING_ROW <= listTop || rowY >= listTop + listH) {
+				continue;
+			}
+			MissingAccessories.Entry entry = entries.get(i);
+			boolean hovered = overList && mouseY >= rowY && mouseY < rowY + MISSING_ROW;
+			if (hovered) {
+				PvDraw.fill(g, x, rowY, w, MISSING_ROW, PANEL_HOVER);
+				this.missingHoverTip = missingTooltip(entry);
+			}
+			PvDraw.IconTextAlign align = PvDraw.IconTextAlign.of(rowY, MISSING_ROW, 16, font.lineHeight);
+			int indent = entry.prerequisite() == null ? 0 : MISSING_FOLLOW_UP_INDENT;
+			SkyBlockIconRenderer.draw(g, entry.id(), x + 1 + indent, align.iconY());
+
+			// Active sort key in gold on the right; the other metric muted in parentheses.
+			String primary;
+			String secondary;
+			if (entry.type() == MissingAccessories.UpgradeType.MOVE_TO_BAG) {
+				primary = "Free";
+				secondary = "(+" + entry.mpGain() + " MP)";
+			} else if (entry.priced()) {
+				if (this.missingSortByNetPrice) {
+					primary = FormatUtil.shortCoins(entry.netCost());
+					secondary = "(" + FormatUtil.shortCoins(entry.coinsPerMp()) + "/MP)";
+				} else {
+					primary = FormatUtil.shortCoins(entry.coinsPerMp()) + "/MP";
+					secondary = "(" + FormatUtil.shortCoins(entry.netCost()) + ")";
+				}
+			} else {
+				primary = switch (entry.priceStatus()) {
+					case NOT_PRICED -> "Progression";
+					case UNKNOWN_STATE -> "Unknown";
+					case STALE -> "Stale price";
+					default -> entry.soulbound() ? "Soulbound" : "No price";
+				};
+				secondary = entry.unknownState() ? "(state unknown)" : "+" + entry.mpGain() + " MP";
+			}
+			int primaryW = font.width(primary);
+			PvDraw.textRight(g, font, primary, x + w - 2, align.textY(),
+				entry.priced() ? PvDraw.COLOR_GOLD : PvDraw.COLOR_MUTED);
+			int secondaryW = font.width(secondary) + 6;
+			PvDraw.textRight(g, font, secondary, x + w - 2 - primaryW - 6, align.textY(), PvDraw.COLOR_MUTED);
+			int nameX = x + 20 + indent;
+			int nameMax = Math.max(20, x + w - 2 - primaryW - secondaryW - 6 - nameX);
+			PvDraw.text(g, font, trimToWidth(font, entry.name(), nameMax), nameX, align.textY(),
+				SkyBlockItemFactory.tierArgb(entry.tier()));
+		}
+		g.disableScissor();
+	}
+
+	private static List<Component> missingTooltip(MissingAccessories.Entry entry) {
+		List<Component> lines = new ArrayList<>();
+		lines.add(PvDraw.styled(entry.name(), SkyBlockItemFactory.tierArgb(entry.tier()), true));
+		for (MissingAccessoryTooltip.Line line : MissingAccessoryTooltip.lines(entry)) {
+			if (line.spacer()) {
+				lines.add(Component.empty());
+				continue;
+			}
+			int color = switch (line.tone()) {
+				case MUTED -> PvDraw.COLOR_MUTED;
+				case TEXT -> PvDraw.COLOR_TEXT;
+				case GOLD -> PvDraw.COLOR_GOLD;
+				case AQUA -> 0xFF55FFFF;
+			};
+			if (line.label() == null) {
+				lines.add(PvDraw.styled(line.value(), color, false));
+				continue;
+			}
+			MutableComponent row = Component.empty();
+			row.append(PvDraw.styled(line.label() + ": ", PvDraw.COLOR_MUTED, false));
+			row.append(PvDraw.styled(line.value(), color, false));
+			lines.add(row);
+		}
+		return lines;
+	}
+
+	private boolean canFlipAccessoryPowers() {
+		return this.snapshot.accessoryInfo() != null;
+	}
+
+	public boolean usesCompactPowersPanel() {
+		return this.pane == InventoryPane.ACCESSORY_BAG && showingAccessoryPowersFace();
+	}
+
+	private boolean showingAccessoryPowersFace() {
+		if (this.accessoryFlipStartMs != 0L) {
+			float progress = Math.min(1F, (System.currentTimeMillis() - this.accessoryFlipStartMs) / (float) FLIP_MS);
+			float angle = easeInOutCubic(progress) * (float) Math.PI;
+			return Math.cos(angle) < 0.0 ? this.accessoryFlipTarget : this.accessoryPowersFace;
+		}
+		return this.accessoryPowersFace;
+	}
+
+	private static float easeInOutCubic(float t) {
+		return t < 0.5F ? 4F * t * t * t : 1F - (float) Math.pow(-2F * t + 2F, 3) / 2F;
+	}
+
+	private int loadoutPageCount() {
+		int perPage = Math.max(1, this.loadoutsPerPage);
+		return Math.max(1, (Math.max(1, this.snapshot.loadouts().size()) + perPage - 1) / perPage);
+	}
+
+	private void drawPlayerInventory(
+		GuiGraphicsExtractor g,
+		Font font,
+		int x,
+		int y,
+		int w,
+		int h,
+		List<InventorySnapshot.Slot> slots,
+		int mouseX,
+		int mouseY
+	) {
+		InventorySnapshot.Slot[] equipment = new InventorySnapshot.Slot[4];
+		InventorySnapshot.Slot[] armor = new InventorySnapshot.Slot[4];
+		InventorySnapshot.Slot[] hotbar = new InventorySnapshot.Slot[9];
+		InventorySnapshot.Slot[] main = new InventorySnapshot.Slot[27];
+		// Layout: [equipment×4][armor×4][inv×36], with legacy fallback without equipment.
+		boolean hasEquipment = slots.size() >= 44;
+		int armorOff = hasEquipment ? 4 : 0;
+		int invOff = armorOff + 4;
+		for (int i = 0; i < 4; i++) {
+			equipment[i] = hasEquipment && i < slots.size() ? slots.get(i) : null;
+			armor[i] = armorOff + i < slots.size() ? slots.get(armorOff + i) : null;
+		}
+		for (int i = 0; i < 36; i++) {
+			InventorySnapshot.Slot slot = invOff + i < slots.size() ? slots.get(invOff + i) : null;
+			if (i < 9) {
+				hotbar[i] = slot;
+			} else {
+				main[i - 9] = slot;
+			}
+		}
+
+		int armorH = 4 * SLOT + 3 * SLOT_GAP;
+		int mainH = 3 * SLOT + 2 * SLOT_GAP;
+		// Hotbar sits under the main 3×9 grid (not under the taller armor column).
+		int totalH = Math.max(armorH, mainH + HOTBAR_GAP + SLOT);
+		int mainW = 9 * SLOT + 8 * SLOT_GAP;
+		int gearW = SLOT + COL_GAP + SLOT;
+		int totalW = gearW + ARMOR_GAP + mainW;
+		int startX = x + Math.max(0, (w - totalW) / 2);
+		int startY = y + Math.max(0, (h - totalH) / 2);
+
+		int eqX = startX;
+		int armorX = eqX + SLOT + COL_GAP;
+		int bodyX = startX + gearW + ARMOR_GAP;
+		int bodyY = startY;
+		int hotbarY = bodyY + mainH + HOTBAR_GAP;
+
+		for (int i = 0; i < 4; i++) {
+			int sy = startY + i * (SLOT + SLOT_GAP);
+			drawSlot(g, font, eqX, sy, equipment[i], mouseX, mouseY);
+			drawSlot(g, font, armorX, sy, armor[i], mouseX, mouseY);
+		}
+		for (int i = 0; i < 27; i++) {
+			int col = i % 9;
+			int row = i / 9;
+			drawSlot(g, font, bodyX + col * (SLOT + SLOT_GAP), bodyY + row * (SLOT + SLOT_GAP), main[i], mouseX, mouseY);
+		}
+		for (int i = 0; i < 9; i++) {
+			drawSlot(g, font, bodyX + i * (SLOT + SLOT_GAP), hotbarY, hotbar[i], mouseX, mouseY);
+		}
+
+		boolean empty = true;
+		for (InventorySnapshot.Slot s : slots) {
+			if (s != null && !s.isEmpty()) {
+				empty = false;
+				break;
+			}
+		}
+		if (empty) {
+			PvDraw.textCentered(g, font, "Empty", x + w / 2, y + Math.min(h / 2, totalH / 2) - font.lineHeight / 2, PvDraw.COLOR_MUTED);
+		}
+	}
+
+	private void drawPager(
+		GuiGraphicsExtractor g,
+		Font font,
+		int x,
+		int y,
+		int w,
+		int page,
+		int total,
+		int mouseX,
+		int mouseY,
+		boolean highlightPrev,
+		boolean highlightNext,
+		String centerLabel
+	) {
+		int prevX = x + 8;
+		int nextX = x + w - 8 - PAGE_BTN;
+		drawPageButton(g, font, prevX, y, "<", mouseX, mouseY, page > 0, highlightPrev, () -> stepPage(total, -1));
+		drawPageButton(g, font, nextX, y, ">", mouseX, mouseY, page < total - 1, highlightNext, () -> stepPage(total, 1));
+		String label = centerLabel != null && !centerLabel.isBlank()
+			? centerLabel
+			: (page + 1) + " / " + total;
+		int labelMax = Math.max(40, nextX - prevX - PAGE_BTN - 16);
+		if (font.width(label) > labelMax) {
+			label = trimToWidth(font, label, labelMax);
+		}
+		PvDraw.textCentered(g, font, label, x + w / 2, PvDraw.centeredTextY(font, y, PAGE_BTN), PvDraw.COLOR_MUTED);
+	}
+
+	private void drawPageButton(
+		GuiGraphicsExtractor g,
+		Font font,
+		int x,
+		int y,
+		String label,
+		int mouseX,
+		int mouseY,
+		boolean enabled,
+		boolean searchHighlight,
+		Runnable action
+	) {
+		boolean hovered = enabled && mouseX >= x && mouseX < x + PAGE_BTN && mouseY >= y && mouseY < y + PAGE_BTN;
+		int bg = !enabled ? 0xFF121218 : searchHighlight ? 0xFF3A2A10 : hovered ? 0xFF2A3A55 : 0xFF16161E;
+		int border = searchHighlight ? SEARCH_HIGHLIGHT : hovered ? PvDraw.COLOR_ACCENT : PvDraw.COLOR_BORDER;
+		PvDraw.fill(g, x, y, PAGE_BTN, PAGE_BTN, bg);
+		g.outline(x, y, PAGE_BTN, PAGE_BTN, border);
+		PvDraw.textCentered(g, font, label, x + PAGE_BTN / 2, PvDraw.centeredTextY(font, y, PAGE_BTN), enabled ? PvDraw.COLOR_TEXT : PvDraw.COLOR_MUTED);
+		if (enabled) {
+			this.pageHits.add(new RunnableHit(x, y, PAGE_BTN, PAGE_BTN, action));
+		}
+	}
+
+	private boolean isOpenGemstoneSack() {
+		if (this.openSackIndex == null) {
+			return false;
+		}
+		List<InventorySnapshot.Page> sacks = this.snapshot.sacks();
+		if (this.openSackIndex < 0 || this.openSackIndex >= sacks.size()) {
+			return false;
+		}
+		return "Gemstone".equalsIgnoreCase(sacks.get(this.openSackIndex).title());
+	}
+
+	/**
+	 * One slot per gem family with a breakdown of storable grades.
+	 */
+	private void drawGemstoneMatrix(
+		GuiGraphicsExtractor g,
+		Font font,
+		int x,
+		int y,
+		int w,
+		int h,
+		List<InventorySnapshot.Slot> slots,
+		int mouseX,
+		int mouseY
+	) {
+		this.gemMaxScroll = 0;
+		this.gemScroll = 0;
+		String[] tiers = {"ROUGH", "FLAWED", "FINE", "FLAWLESS", "PERFECT"};
+		java.util.LinkedHashMap<String, int[]> counts = new java.util.LinkedHashMap<>();
+		java.util.LinkedHashMap<String, InventorySnapshot.Slot> bestIcon = new java.util.LinkedHashMap<>();
+		if (slots != null) {
+			for (InventorySnapshot.Slot slot : slots) {
+				if (slot == null || slot.id() == null) {
+					continue;
+				}
+				String upper = slot.id().toUpperCase(Locale.ROOT);
+				String gem = null;
+				int tierIdx = -1;
+				for (int t = 0; t < tiers.length; t++) {
+					String prefix = tiers[t] + "_";
+					if (upper.startsWith(prefix) && upper.endsWith("_GEM")) {
+						gem = upper.substring(prefix.length(), upper.length() - "_GEM".length());
+						tierIdx = t;
+						break;
+					}
+				}
+				if (gem == null || tierIdx < 0) {
+					continue;
+				}
+				int[] row = counts.computeIfAbsent(gem, ignored -> new int[tiers.length]);
+				row[tierIdx] = Math.max(0, slot.count());
+				InventorySnapshot.Slot prev = bestIcon.get(gem);
+				if (prev == null || tierIdx > bestTierIndex(prev.id(), tiers)) {
+					bestIcon.put(gem, slot);
+				}
+			}
+		}
+		if (counts.isEmpty()) {
+			PvDraw.textCentered(g, font, "Empty", x + w / 2, y + h / 2, PvDraw.COLOR_MUTED);
+			return;
+		}
+
+		int cols = Math.min(6, Math.max(3, w / (SLOT + SLOT_GAP)));
+		int rows = (counts.size() + cols - 1) / cols;
+		int gridW = cols * SLOT + (cols - 1) * SLOT_GAP;
+		int gridH = rows * SLOT + (rows - 1) * SLOT_GAP;
+		int startX = x + Math.max(GRID_PAD, (w - gridW) / 2);
+		int startY = y + Math.max(GRID_PAD, (h - gridH) / 2);
+		int i = 0;
+		for (var entry : counts.entrySet()) {
+			int col = i % cols;
+			int row = i / cols;
+			int sx = startX + col * (SLOT + SLOT_GAP);
+			int sy = startY + row * (SLOT + SLOT_GAP);
+			InventorySnapshot.Slot icon = bestIcon.get(entry.getKey());
+			if (icon == null) {
+				icon = new InventorySnapshot.Slot(
+					"FINE_" + entry.getKey() + "_GEM", 1, List.of(), null, null, null, null
+				);
+			}
+			drawSlot(g, font, sx, sy, icon, mouseX, mouseY);
+			if (mouseX >= sx && mouseX < sx + SLOT && mouseY >= sy && mouseY < sy + SLOT) {
+				// Prefer showing this tip over the generic item tip.
+				this.hoveredSlot = null;
+				this.hoveredStack = ItemStack.EMPTY;
+				this.gemHoverTip = gemstoneSackTooltip(entry.getKey(), entry.getValue());
+				this.gemHoverX = mouseX;
+				this.gemHoverY = mouseY;
+			}
+			i++;
+		}
+	}
+
+	static List<Component> gemstoneSackTooltip(String gem, int[] counts) {
+		String[] labels = {"Rough", "Flawed", "Fine", "Flawless"};
+		List<Component> tip = new ArrayList<>();
+		tip.add(Component.literal(InventoryDecoder.prettyWords(gem))
+			.withStyle(Style.EMPTY.withColor(gemColour(gem))));
+		long total = 0;
+		for (int tier = 0; tier < labels.length; tier++) {
+			total += counts[tier];
+			tip.add(Component.literal(labels[tier] + ": ")
+				.withStyle(Style.EMPTY.withColor(gemTierColour(tier)))
+				.append(Component.literal(FormatUtil.commas(counts[tier]))
+					.withStyle(Style.EMPTY.withColor(0xFFE8E8F0))));
+		}
+		tip.add(Component.literal("Total: " + FormatUtil.commas(total))
+			.withStyle(Style.EMPTY.withColor(0xFFFFAA00)));
+		return tip;
+	}
+
+	private static int bestTierIndex(String id, String[] tiers) {
+		if (id == null) {
+			return -1;
+		}
+		String upper = id.toUpperCase(Locale.ROOT);
+		for (int t = tiers.length - 1; t >= 0; t--) {
+			if (upper.startsWith(tiers[t] + "_")) {
+				return t;
+			}
+		}
+		return -1;
+	}
+
+	/** SkyBlock gem name colours for the tooltip header. */
+	private static int gemColour(String gem) {
+		if (gem == null) {
+			return 0xFFE8E8F0;
+		}
+		return switch (gem.toUpperCase(Locale.ROOT)) {
+			case "RUBY" -> 0xFFFF5555;
+			case "AMBER" -> 0xFFFFAA00;
+			case "TOPAZ" -> 0xFFFFFF55;
+			case "JADE" -> 0xFF55FF55;
+			case "SAPPHIRE" -> 0xFF5555FF;
+			case "AMETHYST" -> 0xFFAA00AA;
+			case "JASPER" -> 0xFFFF55FF;
+			case "OPAL" -> 0xFFFCFCFC;
+			case "AQUAMARINE" -> 0xFF55FFFF;
+			case "CITRINE" -> 0xFFE5A84B;
+			case "ONYX" -> 0xFF555555;
+			case "PERIDOT" -> 0xFF00AA00;
+			default -> 0xFFE8E8F0;
+		};
+	}
+
+	/** Rough / Flawed / Fine / Flawless label colours. */
+	private static int gemTierColour(int tierIdx) {
+		return switch (tierIdx) {
+			case 0 -> 0xFFAAAAAA; // Rough
+			case 1 -> 0xFF55FF55; // Flawed
+			case 2 -> 0xFF5555FF; // Fine
+			case 3 -> 0xFFAA00AA; // Flawless
+			default -> 0xFFE8E8F0;
+		};
+	}
+
+	private void drawGrid(
+		GuiGraphicsExtractor g,
+		Font font,
+		int x,
+		int y,
+		int w,
+		int h,
+		int columns,
+		List<InventorySnapshot.Slot> slots,
+		boolean statusRow,
+		int equippedColumn,
+		int mouseX,
+		int mouseY
+	) {
+		drawGrid(g, font, x, y, w, h, columns, slots, statusRow, equippedColumn, mouseX, mouseY, true);
+	}
+
+	private void drawGrid(
+		GuiGraphicsExtractor g,
+		Font font,
+		int x,
+		int y,
+		int w,
+		int h,
+		int columns,
+		List<InventorySnapshot.Slot> slots,
+		boolean statusRow,
+		int equippedColumn,
+		int mouseX,
+		int mouseY,
+		boolean emptyLabel
+	) {
+		int cols = Math.max(1, columns);
+		int rows = Math.max(1, (slots.size() + cols - 1) / cols);
+		int statusReserve = statusRow ? SLOT + SLOT_GAP : 0;
+		int maxRows = Math.max(1, (h - GRID_PAD - statusReserve + SLOT_GAP) / (SLOT + SLOT_GAP));
+		rows = Math.min(rows, maxRows);
+		int gridW = cols * SLOT + (cols - 1) * SLOT_GAP;
+		int gridH = rows * SLOT + (rows - 1) * SLOT_GAP + statusReserve;
+		int startX = x + Math.max(GRID_PAD, (w - gridW) / 2);
+		int startY = y + Math.max(GRID_PAD, (h - gridH) / 2);
+		int maxSlots = cols * rows;
+
+		int shown = Math.min(slots.size(), maxSlots);
+		for (int i = 0; i < shown; i++) {
+			InventorySnapshot.Slot slotData = slots.get(i);
+			int col = i % cols;
+			int row = i / cols;
+			drawSlot(g, font, startX + col * (SLOT + SLOT_GAP), startY + row * (SLOT + SLOT_GAP), slotData, mouseX, mouseY);
+		}
+
+		if (statusRow) {
+			int dyeY = startY + rows * (SLOT + SLOT_GAP);
+			for (int col = 0; col < cols; col++) {
+				int dyeX = startX + col * (SLOT + SLOT_GAP);
+				drawSlot(g, font, dyeX, dyeY, null, mouseX, mouseY);
+				ItemStack dye = new ItemStack(
+					col == equippedColumn ? Items.DYE.lime() : Items.DYE.lightGray()
+				);
+				g.item(dye, dyeX + 1, dyeY + 1);
+				if (mouseX >= dyeX && mouseX < dyeX + SLOT && mouseY >= dyeY && mouseY < dyeY + SLOT) {
+					this.hoveredWardrobeColumn = col;
+				}
+			}
+		}
+
+		if (emptyLabel && (slots.isEmpty() || slots.stream().allMatch(s -> s == null || s.isEmpty()))) {
+			PvDraw.textCentered(g, font, "Empty", x + w / 2, startY + SLOT, PvDraw.COLOR_MUTED);
+		}
+	}
+
+	private void drawSlot(
+		GuiGraphicsExtractor g,
+		Font font,
+		int sx,
+		int sy,
+		InventorySnapshot.Slot slot,
+		int mouseX,
+		int mouseY
+	) {
+		boolean hovered = mouseX >= sx && mouseX < sx + SLOT && mouseY >= sy && mouseY < sy + SLOT;
+		boolean match = slotMatches(slot);
+		PvDraw.fill(g, sx, sy, SLOT, SLOT, match ? 0xFF2A2410 : hovered ? 0xFF2A2A38 : 0xFF101018);
+		g.outline(sx, sy, SLOT, SLOT, match ? SEARCH_HIGHLIGHT : hovered ? PvDraw.COLOR_ACCENT : 0xFF2A2A35);
+
+		if (slot != null && !slot.isEmpty()) {
+			ItemStack stack = cachedStack(slot);
+			SkyBlockIconRenderer.draw(g, stack, slot.id(), sx + 1, sy + 1, 16);
+			boolean hideCount = this.pane == InventoryPane.SACKS
+				&& this.openSackIndex != null
+				&& this.openSackIndex >= 0;
+			if (!hideCount && slot.count() > 1) {
+				String count = slot.count() <= 64
+					? String.valueOf(slot.count())
+					: FormatUtil.shortXp(slot.count());
+				float scale = font.width(count) > SLOT - 4 ? 0.5f : 1f;
+				int textH = Math.max(1, Math.round(font.lineHeight * scale));
+				int textW = Math.max(1, Math.round(font.width(count) * scale));
+				int tx = sx + SLOT - 1 - textW;
+				int ty = sy + SLOT - 1 - textH;
+				if (scale >= 0.99f) {
+					PvDraw.text(g, font, count, tx, ty, PvDraw.COLOR_TEXT);
+				} else {
+					PvDraw.textScaled(g, font, count, tx, ty, PvDraw.COLOR_TEXT, scale);
+				}
+			}
+			this.hits.add(new SlotHit(sx, sy, SLOT, SLOT, slot, stack));
+			if (hovered) {
+				this.hoveredSlot = slot;
+				this.hoveredStack = stack;
+			}
+		}
+	}
+
+	private ItemStack cachedStack(InventorySnapshot.Slot slot) {
+		ItemStack cached = this.stackCache.get(slot);
+		if (cached != null) {
+			return cached;
+		}
+		ItemStack built = SkyBlockItemFactory.toStack(slot);
+		this.stackCache.put(slot, built);
+		return built;
+	}
+
+	private void rebuildSearchIndex() {
+		this.searchPanes.clear();
+		this.searchPages.clear();
+		if (this.searchQuery.isEmpty()) {
+			return;
+		}
+		for (InventoryPane pane : InventoryPane.values()) {
+			if (!pane.visibleOn(this.snapshot)) {
+				continue;
+			}
+			if (pane == InventoryPane.LOADOUTS) {
+				List<InventorySnapshot.Loadout> loadouts = this.snapshot.loadouts();
+				for (int i = 0; i < loadouts.size(); i++) {
+					if (loadoutMatches(loadouts.get(i))) {
+						int page = i / this.loadoutsPerPage;
+						this.searchPanes.add(pane);
+						this.searchPages.computeIfAbsent(pane, ignored -> new HashSet<>()).add(page);
+					}
+				}
+				continue;
+			}
+			List<InventorySnapshot.Page> pages = pagesFor(pane);
+			for (int i = 0; i < pages.size(); i++) {
+				if (pageMatches(pages.get(i))) {
+					this.searchPanes.add(pane);
+					this.searchPages.computeIfAbsent(pane, ignored -> new HashSet<>()).add(i);
+				}
+			}
+		}
+	}
+
+	private boolean pageMatches(InventorySnapshot.Page page) {
+		if (page == null || page.slots() == null) {
+			return false;
+		}
+		for (InventorySnapshot.Slot slot : page.slots()) {
+			if (slotMatches(slot)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private boolean loadoutMatches(InventorySnapshot.Loadout loadout) {
+		if (loadout == null) {
+			return false;
+		}
+		for (InventorySnapshot.Slot slot : loadout.equipment()) {
+			if (slotMatches(slot)) {
+				return true;
+			}
+		}
+		for (InventorySnapshot.Slot slot : loadout.armor()) {
+			if (slotMatches(slot)) {
+				return true;
+			}
+		}
+		return slotMatches(loadout.pet());
+	}
+
+	private boolean slotMatches(InventorySnapshot.Slot slot) {
+		if (this.searchQuery.isEmpty() || slot == null || slot.isEmpty()) {
+			return false;
+		}
+		String id = slot.id() == null ? "" : slot.id().toLowerCase(Locale.ROOT);
+		String name = plainText(slot.displayName());
+		if (id.contains(this.searchQuery) || name.contains(this.searchQuery)) {
+			return true;
+		}
+		ItemStack preview = cachedStack(slot);
+		var customName = preview.get(DataComponents.CUSTOM_NAME);
+		if (customName != null && plainText(customName.getString()).contains(this.searchQuery)) {
+			return true;
+		}
+		if (slot.lore() != null) {
+			for (String line : slot.lore()) {
+				if (line != null && plainText(line).contains(this.searchQuery)) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	private static String plainText(String value) {
+		if (value == null || value.isEmpty()) {
+			return "";
+		}
+		return value.replaceAll("§.", "").toLowerCase(Locale.ROOT);
+	}
+
+	static String trimToWidth(Font font, String value, int maxW) {
+		if (value == null) {
+			return "";
+		}
+		if (maxW <= 0 || font.width(value) <= maxW) {
+			return value;
+		}
+		String ellipsis = "...";
+		int ellipsisW = font.width(ellipsis);
+		if (maxW <= ellipsisW) {
+			return ellipsis;
+		}
+		StringBuilder sb = new StringBuilder(value);
+		while (sb.length() > 0 && font.width(sb.toString()) + ellipsisW > maxW) {
+			sb.setLength(sb.length() - 1);
+		}
+		return sb + ellipsis;
+	}
+
+	static Component trimComponent(Font font, Component value, int maxW) {
+		if (value == null) {
+			return Component.empty();
+		}
+		if (maxW <= 0 || font.width(value) <= maxW) {
+			return value;
+		}
+		String plain = trimToWidth(font, value.getString(), maxW);
+		return PvDraw.styled(plain, PvDraw.COLOR_TEXT, false);
+	}
+
+	private List<InventorySnapshot.Page> pagesFor(InventoryPane pane) {
+		return switch (pane) {
+			case INVENTORY -> List.of(this.snapshot.inventory());
+			case ENDER_CHEST -> this.snapshot.enderChest();
+			case BACKPACKS -> this.snapshot.backpacks();
+			case WARDROBE -> this.snapshot.wardrobe();
+			case EQUIPMENT_WARDROBE -> this.snapshot.equipmentWardrobe();
+			case LOADOUTS -> List.of();
+			case SACKS -> this.snapshot.sacks();
+			case FISHING_BAG -> List.of(this.snapshot.fishingBag());
+			case POTION_BAG -> List.of(this.snapshot.potionBag());
+			case QUIVER -> List.of(this.snapshot.quiver());
+			case ACCESSORY_BAG -> this.snapshot.accessoryBag();
+			case TIME_POCKET -> List.of(this.snapshot.timePocket());
+			case PERSONAL_VAULT -> List.of(this.snapshot.personalVault());
+			case CARNIVAL_MASKS -> List.of(this.snapshot.carnivalMasks());
+			case CANDY_BAG -> List.of(this.snapshot.candyBag());
+		};
+	}
+
+	/** Ctrl+click steps 5 pages; normal click steps 1. */
+	private void stepPage(int total, int direction) {
+		int size = Math.max(1, total);
+		int page = clampPage(this.pane, size);
+		int step = controlDown() ? 5 : 1;
+		int next = Math.max(0, Math.min(size - 1, page + direction * step));
+		this.pageIndex.put(this.pane, next);
+	}
+
+	private static boolean controlDown() {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc == null || mc.getWindow() == null) {
+			return false;
+		}
+		return InputConstants.isKeyDown(InputConstants.KEY_LCONTROL)
+			|| InputConstants.isKeyDown(InputConstants.KEY_RCONTROL);
+	}
+
+	private int clampPage(InventoryPane pane, int size) {
+		if (size <= 0) {
+			return 0;
+		}
+		int page = this.pageIndex.getOrDefault(pane, 0);
+		if (page < 0) page = 0;
+		if (page >= size) page = size - 1;
+		this.pageIndex.put(pane, page);
+		return page;
+	}
+
+	private record SlotHit(int x, int y, int w, int h, InventorySnapshot.Slot slot, ItemStack stack) {
+	}
+
+	private record RunnableHit(int x, int y, int w, int h, Runnable action) {
+	}
+}

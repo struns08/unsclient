@@ -178,7 +178,7 @@ public class WaterboardOneFlow extends DungeonPuzzle {
 			finished = true;
 			if (timerEnabled) {
 				double elapsed = (currentTimeMillis - waterStartMillis) / 1000.0;
-				player.sendSystemMessage(Component.literal("§b[UNS] §r").append("Puzzle solved in ")
+				DungeonChat.add(Component.literal("§b[UNS] §r").append("Puzzle solved in ")
 						.append(Component.literal(String.format("%.2f", elapsed)).withStyle(ChatFormatting.GREEN))
 						.append(ChatFormatting.RESET.toString()).append(" seconds."));
 			}
@@ -189,7 +189,7 @@ public class WaterboardOneFlow extends DungeonPuzzle {
 				if (!mark.reached && world.getBlockState(mark.pos).is(Blocks.WATER)) {
 					mark.reached = true;
 					double elapsed = (currentTimeMillis - waterStartMillis) / 1000.0;
-					player.sendSystemMessage(Component.literal("§b[UNS] §r").append(String.format("Mark %d reached in ", mark.index))
+					DungeonChat.add(Component.literal("§b[UNS] §r").append(String.format("Mark %d reached in ", mark.index))
 							.append(Component.literal(String.format("%.2f", elapsed)).withStyle(ChatFormatting.GREEN))
 							.append(ChatFormatting.RESET.toString()).append(" seconds."));
 				}
@@ -213,14 +213,14 @@ public class WaterboardOneFlow extends DungeonPuzzle {
 				finished = true;
 				return;
 			} else if (doors.length() != 3) {
-				player.sendSystemMessage(Component.literal("§b[UNS] §r").append(Component.literal("Could not identify waterboard doors.")));
+				DungeonChat.add(Component.literal("§b[UNS] §r").append(Component.literal("Could not identify waterboard doors.")));
 				finished = true;
 				return;
 			}
 		}
 
 		if (!checkWater()) {
-			player.sendSystemMessage(Component.literal("§b[UNS] §r").append(Component.literal("Water is already flowing.")));
+			DungeonChat.add(Component.literal("§b[UNS] §r").append(Component.literal("Water is already flowing.")));
 			finished = true;
 			return;
 		}
