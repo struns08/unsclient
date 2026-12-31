@@ -16,7 +16,6 @@ public final class DropAlerts {
     private static final Pattern PET=Pattern.compile("^(PET DROP|RARE CROP)!\\s*(.+)$");
     private static final Pattern QUANTITY_PREFIX=Pattern.compile("^(\\d[\\d,]*)\\s*[x×]\\s+",Pattern.CASE_INSENSITIVE);
     private static final Pattern QUANTITY_SUFFIX=Pattern.compile("\\s+[x×]\\s*(\\d[\\d,]*)$",Pattern.CASE_INSENSITIVE);
-    private static final Pattern DROP_BONUS=Pattern.compile("\\s*\\([^)]*(?:magic find|pet luck)[^)]*\\)\\s*$",Pattern.CASE_INSENSITIVE);
 
     private DropAlerts() {}
 
@@ -25,7 +24,7 @@ public final class DropAlerts {
         if(overlay || !SkyblockContext.onSkyblock(client)) return;
         RareDropLog.chat(message);
         if(!UnsClient.STATS.flag("dropAlerts",false)) return;
-        String raw=message.getString().replaceAll("§.","").strip();
+        String raw=SlayerMessages.clean(message.getString()).replaceAll("\\p{Zs}"," ");
         var match=DROP.matcher(raw);
         if(match.matches()) {
             if(match.group(2).equals("REWARD") && (client.player==null ||
@@ -47,7 +46,7 @@ public final class DropAlerts {
         String rewardPrefix=client.getUser().getName()+" found ";
         if(detail.startsWith(rewardPrefix)) detail=detail.substring(rewardPrefix.length()).strip();
         String bonus="";
-        var bonusMatcher=DROP_BONUS.matcher(detail);
+        var bonusMatcher=DropRecordRules.BONUS.matcher(detail);
         if(bonusMatcher.find()) { bonus=detail.substring(bonusMatcher.start()); detail=detail.substring(0,bonusMatcher.start()).strip(); }
         if(detail.startsWith("(") && detail.endsWith(")")) detail=detail.substring(1,detail.length()-1).strip();
         long amount=1;
@@ -63,7 +62,7 @@ public final class DropAlerts {
         ItemStack item=itemStack(message,detail);
         if(UnsClient.STATS.option("dropDisplayMode",1,2)==1) {
             NotificationHud.clearDrops();
-            RareDropTitle.show(key,detail,item,Math.max(1,amount),duration,DropRecordRules.magicFind(raw));
+            RareDropTitle.show(key,detail,item,Math.max(1,amount),duration,DropRecordRules.magicFind(raw),raw.substring(0,raw.indexOf('!')+1));
         } else {
             RareDropTitle.clear();NotificationHud.showDrop(display,item,duration,key,Math.max(1,amount));
         }

@@ -18,8 +18,8 @@ public final class HeldItemVisuals {
         }
     }
     private static volatile VisualSwing swing;
-    private static BlockPos miningBlock;
-    private static Object miningWorld;
+    private static final MiningSwingTarget miningTarget=new MiningSwingTarget();
+    private static int miningRestartTick=Integer.MIN_VALUE,manualRestartTick=Integer.MIN_VALUE;
     public static boolean enabled() {return UnsClient.STATS.flag("heldItemVisuals",false);}
     public static void transform(PoseStack pose, InteractionHand hand) {
         if(hand != InteractionHand.MAIN_HAND || !enabled()) return;
@@ -47,15 +47,12 @@ public final class HeldItemVisuals {
         }
         var client = Minecraft.getInstance();
         if (client.level == null || client.player == null) return;
-        if (client.level != miningWorld || !pos.equals(miningBlock)) {
-            miningWorld = client.level;
-            miningBlock = pos.immutable();
-            onAttackClick();
+        if (miningTarget.begin(client.level,client.player,pos.asLong(),client.player.getInventory().getSelectedSlot(),client.player.getMainHandItem().getItem())) {
+            if(restartMainHand()) miningRestartTick=client.player.tickCount;
         }
     }
     public static void clearMiningBlock() {
-        miningBlock = null;
-        miningWorld = null;
+        miningTarget.clear();
     }
     static void resetSettings() {
         var stats=UnsClient.STATS;
@@ -70,13 +67,19 @@ public final class HeldItemVisuals {
         if (!enabled() || !resetOnClick()) return;
         var player = Minecraft.getInstance().player;
         if (player == null || player.isHandsBusy() || player.isSpectator()) return;
-        var current = currentSwing(InteractionHand.MAIN_HAND);
-        if (current == null) {
-            startSwing(player, InteractionHand.MAIN_HAND, player.getMainHandItem().getAttackAnimation(), true);
-            return;
-        }
-        swing = new VisualSwing(player, current.hand(), current.item(), current.slot(),
-                current.description(), current.timing().restart(System.nanoTime()));
+        // startDestroyBlock and this physical click belong to the same stroke.
+        if(miningRestartTick==player.tickCount && currentSwing(InteractionHand.MAIN_HAND)!=null){miningRestartTick=Integer.MIN_VALUE;return;}
+        restartMainHand();
+    }
+    private static boolean restartMainHand(){
+        var player=Minecraft.getInstance().player;
+        if(player==null || player.isHandsBusy() || player.isSpectator())return false;
+        var stack=player.getMainHandItem();var animation=stack.getAttackAnimation();
+        if(animation.duration()<=0)return false;
+        swing=new VisualSwing(player,InteractionHand.MAIN_HAND,stack.getItem(),player.getInventory().getSelectedSlot(),
+            new LivingEntity.SwingDescription(InteractionHand.MAIN_HAND,animation,animation.duration()),
+            SwingTiming.start(System.nanoTime(),animation.duration(),swingSpeed(),animationCutoff()));
+        manualRestartTick=player.tickCount;return true;
     }
     public static void startSwing(LivingEntity entity, InteractionHand hand, SwingAnimation animation, boolean accepted) {
         var player = Minecraft.getInstance().player;
@@ -93,6 +96,9 @@ public final class HeldItemVisuals {
         // Vanilla can reject a repeat during the first half of a swing. Only buffer it
         // for an existing local animation, without changing the actual attack.
         if (!accepted && !sameSwing) return;
+        // Vanilla's matching swing call immediately follows the visual reset. Do
+        // not let it queue an extra stroke or overwrite the freshly reset phase.
+        if(sameSwing && resetOnClick() && hand==InteractionHand.MAIN_HAND && manualRestartTick==player.tickCount)return;
         if (sameSwing && !previous.timing().finished(now)) {
             SwingTiming next = previous.timing().repeat(now);
             if (next != previous.timing()) {
@@ -106,7 +112,7 @@ public final class HeldItemVisuals {
     }
     static void tick() {
         var client = Minecraft.getInstance();
-        if (!enabled() || !resetOnClick() || client.level != miningWorld || client.gui.screen() != null
+        if (!enabled() || !resetOnClick() || !miningTarget.belongsTo(client.level,client.player) || client.gui.screen() != null
             || !client.options.keyAttack.isDown()) clearMiningBlock();
         VisualSwing current = swing;
         if (current == null) return;

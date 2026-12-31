@@ -159,7 +159,7 @@ public final class CraftHelper {
         }
     }
     /** Replace the cached page, rather than adding it again alongside its live contents. */
-    private static void useOpenStorage(List<ItemSearchData.Entry> entries) {
+    static void useOpenStorage(List<ItemSearchData.Entry> entries) {
         if(!(Minecraft.getInstance().gui.screen() instanceof AbstractContainerScreen<?> screen)) return;
         String title=screen.getTitle().getString().replaceAll("§.","").strip();
         var backpack=java.util.regex.Pattern.compile("(?i).*Backpack.*\\(Slot #?(\\d+)\\).*").matcher(title);

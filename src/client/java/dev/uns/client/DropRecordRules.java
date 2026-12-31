@@ -6,10 +6,15 @@ import java.util.regex.Pattern;
 final class DropRecordRules {
     record Drop(String name,long count,String magicFind) {}
     private static final Pattern DROP=Pattern.compile("^(?:(?:RARE|VERY RARE|CRAZY RARE|INSANE) (?:DROP|REWARD)|PET DROP|RARE CROP)!\\s*(.+)$");
-    private static final Pattern MF=Pattern.compile("(?i)([+]?[\\d,.]+)\\s*[%✯✦★]?\\s+Magic Find");
-    private static final Pattern BONUS=Pattern.compile("(?i)\\s*\\([^)]*(?:magic find|pet luck)[^)]*\\)\\s*$");
+    private static final Pattern MF=Pattern.compile("(?iuU)([+]?[\\d][\\d,.]*)[\\s%\\p{So}\\p{Co}\\p{M}]*Magic\\s*Find\\b");
+    private static final Pattern MF_PREFIX=Pattern.compile("(?iuU)Magic\\s*Find[\\s:=\\p{So}\\p{Co}\\p{M}]*([+]?[\\d][\\d,.]*)\\s*%?");
+    private static final Pattern MF_ICON=Pattern.compile("(?iuU)([+]?\\d[\\d,.]*)\\s*%?\\s*[✯\uE01A]");
+    static final Pattern BONUS=Pattern.compile("(?iuU)(?:\\s*\\([^)]*(?:magic\\s*find|pet\\s*luck|[✯\uE01A])[^)]*\\))+\\s*$");
     static String magicFind(String text) {
-        var match=MF.matcher(text.replaceAll("§.",""));return match.find()?match.group(1)+"% Magic Find":"";
+        String clean=java.text.Normalizer.normalize(SlayerMessages.clean(text),java.text.Normalizer.Form.NFKC).replaceAll("\\p{Cf}","");
+        var match=MF.matcher(clean);if(match.find())return match.group(1)+"% Magic Find";
+        var prefix=MF_PREFIX.matcher(clean);if(prefix.find())return prefix.group(1)+"% Magic Find";
+        var icon=MF_ICON.matcher(clean);return icon.find()?icon.group(1)+"% Magic Find":"";
     }
     static Optional<Drop> parse(String raw,String username) {
         String text=SlayerMessages.clean(raw);var match=DROP.matcher(text);if(!match.matches()) return Optional.empty();

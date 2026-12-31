@@ -20,18 +20,23 @@ final class RareDropTitle {
     private static Component name=Component.empty(),price=Component.empty();
     private static String itemId="";
     private static String magicFind="";
+    private static String tier="";
     private static long quoteAt;
     static void clear() {key="";start=animationStart=0;count=0;}
     static void show(String dropKey,String detail,ItemStack item,long amount,int milliseconds) {
         show(dropKey,detail,item,amount,milliseconds,"");
     }
     static void show(String dropKey,String detail,ItemStack item,long amount,int milliseconds,String find) {
+        show(dropKey,detail,item,amount,milliseconds,find,"RARE DROP!");
+    }
+    static void show(String dropKey,String detail,ItemStack item,long amount,int milliseconds,String find,String dropTier) {
         long now=System.currentTimeMillis();
         boolean merge=dropKey.equals(key) && (start==0 || now-start<duration);
         count=merge?(count>Long.MAX_VALUE-amount?Long.MAX_VALUE:count+amount):amount;
         key=dropKey;duration=milliseconds;start=merge && start>0?now:0;
         if(!merge) animationStart=0;
-        magicFind=find;
+        if(!merge || !find.isBlank()) magicFind=find;
+        tier=dropTier;
         quoteAt=0;
         name=item.isEmpty()?Component.literal(detail).withColor(0xffffff):item.getHoverName().copy().withStyle(style->style.withBold(false));
         itemId=item.isEmpty()?null:ItemStackExtensionsKt.getApiId(item);
@@ -53,10 +58,16 @@ final class RareDropTitle {
         return value==null?priceCaption(null):"(+"+priceCaption(value).substring(1);
     }
     static Component caption(Component item,long amount,String find,Component value) {
+        return caption("",item,amount,find,value);
+    }
+    static Component caption(String dropTier,Component item,long amount,String find,Component value) {
         var text=Component.empty();
+        if(!dropTier.isEmpty()) text.append(Component.literal(dropTier+" ").withColor(0xff55ff));
+        if(!dropTier.isEmpty()) text.append(Component.literal("("));
         if(amount>1) text.append(Component.literal(amount+"x ").withColor(0xffffff));
         text.append(item);
-        if(!find.isEmpty()) text.append(Component.literal(" ("+find+")").withColor(0x55ffff));
+        if(!dropTier.isEmpty()) text.append(Component.literal(")"));
+        if(!find.isBlank())text.append(Component.literal(" ("+find+")").withColor(0x55ffff));
         return text.append(value);
     }
     static void render(GuiGraphicsExtractor g) {render(g,false);}
@@ -76,7 +87,7 @@ final class RareDropTitle {
             price=Component.literal(" "+earnedPriceCaption(value)).withColor(value==null?0xaaaaaa:0xffaa00);
             quoteAt=now;
         }
-        var title=caption(name,count,magicFind,price);
+        var title=caption(tier,name,count,magicFind,price);
         float size=1+.5f*UnsClient.STATS.option("dropSize",0,4);
         float titleScale=Math.min(2.4f*size,(g.guiWidth()-24f)/Math.max(1,mc.font.width(HudFont.styled(title))));
         int y=Math.round(g.guiHeight()*.37f);

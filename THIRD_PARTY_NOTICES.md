@@ -174,6 +174,28 @@ unmodified SkyHanni-REPO data from revision
 `constants/island_graphs/CRIMSON_ISLE.json`. Their MIT license is included in
 `licenses/SkyHanni-REPO-MIT.txt`. This snapshot has no Mage S-rank Rescue route.
 
+# Navigation port
+
+`Navigation.java` and `NavigationGraph.java` adapt SkyHanni contributors'
+`NavigationHelper.kt`, `IslandGraphs.kt`, `Graph.kt` and `GraphUtils.kt` from the
+locally supplied source retained in workspace Git snapshot `ebdab83`.
+They retain the destination tag filtering, distance-sorted and deduplicated search,
+instant exact/single matches, coordinate goals, directed shortest paths and
+same-name destination rerouting. Minecraft/Fabric integration and chat commands
+are adapted to this project's existing 26.3 mappings and architecture.
+
+`NavigationLineRenderer.java` extracts the existing Rescue Solver renderer, itself
+adapted from SkyHanni's `PathRenderer.kt`, so both features share the same curved
+near segment and six-pixel line styling. SkyHanni's LGPL-2.1 license is included
+in `licenses/SkyHanni-LGPL-2.1.txt`; the modified source is shipped in the sources
+JAR under the combined project's existing GPL-3.0 distribution terms.
+
+The 20 unmodified graph files under `assets/uns/navigation` are from
+`SkyHanniStudios/SkyHanni-REPO/constants/island_graphs` at revision
+`516d0cdeb50627f0b194cbe1dee3c9f14e4d4df3`, the same revision already used for
+Rescue Solver data. Their MIT license is included in
+`licenses/SkyHanni-REPO-MIT.txt`. No graph downloads occur during gameplay.
+
 # Lexend
 
 [Lexend SemiBold](https://github.com/googlefonts/lexend) is distributed under

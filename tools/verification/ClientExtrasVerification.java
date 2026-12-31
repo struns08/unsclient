@@ -23,6 +23,10 @@ public final class ClientExtrasVerification {
         equal(found,true,"26.3 injection site "+method+" -> "+targetName);
     }
     public static void main(String[] args) throws Exception {
+        call("dev/uns/client/UnsClient","onInitializeClient","dev/uns/client/ForgeRelaySync","init","()V");
+        call("dev/uns/client/ForgeRelaySync","request","java/net/http/HttpClient","sendAsync","(Ljava/net/http/HttpRequest;Ljava/net/http/HttpResponse$BodyHandler;)Ljava/util/concurrent/CompletableFuture;");
+        equal(model("dev/uns/client/ForgeRelaySync").methods().stream().flatMap(m->m.code().stream()).flatMap(c->c.elementStream())
+            .noneMatch(e->e instanceof InvokeInstruction i && (i.name().stringValue().equals("sendCommand") || i.owner().asInternalName().equals("dev/uns/client/LtrClient") || i.owner().asInternalName().equals("dev/uns/client/LoadingTroll"))),true,"forge phone sync is independent of prank execution and permissions");
         for(String s:List.of("SLAYER QUEST COMPLETE!","§a§lSLAYER QUEST COMPLETE!","  Boss slain!  ","BOSS SLAIN","YOU COCOONED YOUR SLAYER BOSS","\u00a0§aBoss slain!\u200b")) equal(SlayerMessages.completed(s),true,"completion formatting");
         for(String s:List.of("Player: SLAYER QUEST COMPLETE!","[NPC] Maddox: Boss slain!","SLAYER QUEST STARTED!","Your Pickaxe ability is ready!","","SLAYER QUEST FAILED!")) equal(SlayerMessages.completed(s),false,"unrelated chat");
         equal(SlayerMessages.failed("§cSLAYER QUEST FAILED!"),true,"formatted failure");
@@ -45,6 +49,13 @@ public final class ClientExtrasVerification {
         method("net/minecraft/world/entity/LivingEntity","getModifiedSwingDuration","(Lnet/minecraft/world/item/component/SwingAnimation;)I");
         method("net/minecraft/world/entity/LivingEntity","getCurrentSwing","()Lnet/minecraft/world/entity/LivingEntity$SwingDescription;");
         method("net/minecraft/world/entity/LivingEntity","getSwingAnimation","(F)F");
+        String miningMode="net/minecraft/client/multiplayer/MultiPlayerGameMode";
+        method(miningMode,"startDestroyBlock","(Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Direction;)Z");
+        method(miningMode,"continueDestroyBlock","(Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Direction;)Z");
+        method(miningMode,"stopDestroyBlock","()V");
+        call(miningMode,"continueDestroyBlock",miningMode,"startDestroyBlock","(Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Direction;)Z");
+        equal(model(miningMode).fields().stream().anyMatch(f->f.fieldName().stringValue().equals("destroyDelay") && f.fieldType().stringValue().equals("I")),true,"viewmodel delay shadow matches current Minecraft");
+        equal(model(miningMode).fields().stream().anyMatch(f->f.fieldName().stringValue().equals("isDestroying") && f.fieldType().stringValue().equals("Z")),true,"viewmodel mining-state shadow matches current Minecraft");
         call("net/minecraft/client/gui/screens/PauseScreen","createPauseMenu","net/minecraft/client/gui/components/Button","builder","(Lnet/minecraft/network/chat/Component;Lnet/minecraft/client/gui/components/Button$OnPress;)Lnet/minecraft/client/gui/components/Button$Builder;");
         var hands=model("net/minecraft/client/player/FirstPersonHandsAndItems");
         for(String field:List.of("mainHandHeight","offHandHeight","oMainHandHeight","oOffHandHeight")) equal(hands.fields().stream().anyMatch(f->f.fieldName().stringValue().equals(field)),true,"equip-state field "+field);
@@ -271,8 +282,14 @@ public final class ClientExtrasVerification {
         equal(DropRecordRules.parse("Party > Player: RARE DROP! Core","3v4s").isEmpty(),true,"player drop imitation ignored");
         equal(DropRecordRules.parse("RARE REWARD! Other found Gemstone!","3v4s").isEmpty(),true,"other player's reward ignored");
         equal(DropRecordRules.magicFind("No bonus here"),"","no fabricated Magic Find");
+        for(String raw:List.of("CRAZY RARE DROP! (Judgement Core) (+170%  Magic Find)","CRAZY RARE DROP! (Judgement Core) (+170% ✯ Magic Find)","CRAZY RARE DROP! (Judgement Core) (+170%\u00a0\u00a0Magic Find)","CRAZY RARE DROP! (Judgement Core) (Magic Find: +170%)"))
+            equal(DropRecordRules.magicFind(raw),"+170% Magic Find","real Judgement Core bonus spacing and decorations");
+        equal(RareDropTitle.caption("CRAZY RARE DROP!",net.minecraft.network.chat.Component.literal("Judgement Core"),1,"+170% Magic Find",net.minecraft.network.chat.Component.literal(" "+RareDropTitle.earnedPriceCaption(1000000d))).getString(),"CRAZY RARE DROP! (Judgement Core) (+170% Magic Find) (+1,000,000 coins)","exact requested rare-drop title layout");
         equal(DropRecordRules.magicFind("RARE DROP! Goblin Egg (+74✯ Magic Find)"),"+74% Magic Find","Hypixel star bonus becomes a percentage");
         equal(DropRecordRules.magicFind("§b(+55.5§r✯ Magic Find)"),"+55.5% Magic Find","formatted decimal Magic Find bonus");
+        equal(DropRecordRules.magicFind("CRAZY RARE DROP! (Judgement Core) (+170\uE01A Magic Find)"),"+170% Magic Find","private-font Magic Find icon is parsed");
+        equal(DropRecordRules.magicFind("RARE DROP! Goblin Egg (+74\uE01A)"),"+74% Magic Find","icon-only game Magic Find bonus is parsed");
+        equal(RareDropTitle.caption(net.minecraft.network.chat.Component.literal("Glacite Jewel"),1,"",net.minecraft.network.chat.Component.literal(" (+2,000 coins)")).getString(),"Glacite Jewel (+2,000 coins)","missing server bonus never renders an unavailable placeholder or fabricated stat");
         equal(RareDropTitle.caption(net.minecraft.network.chat.Component.literal("Goblin Egg"),1,"74% Magic Find",net.minecraft.network.chat.Component.literal(" "+RareDropTitle.earnedPriceCaption(1000d))).getString(),"Goblin Egg (74% Magic Find) (+1,000 coins)","title order is item then Magic Find then earned coins");
         equal(RareDropTitle.earnedPriceCaption(4000d),"(+4,000 coins)","earned coins use plus inside parentheses");
         equal(RareDropTitle.earnedPriceCaption(null),"(Price unavailable)","unpriced title remains explicit");

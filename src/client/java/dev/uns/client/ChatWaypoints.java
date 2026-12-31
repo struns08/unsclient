@@ -6,6 +6,7 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallba
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -45,6 +46,7 @@ public final class ChatWaypoints {
                 .then(ClientCommands.literal("show").then(ClientCommands.argument("id",com.mojang.brigadier.arguments.StringArgumentType.word())
                     .executes(context->show(context.getArgument("id",String.class)))))));
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("uns","chat_waypoints"),ChatWaypoints::render);
+        LevelExtractionEvents.END_EXTRACTION.register(context->drawLines());
         ScreenEvents.AFTER_INIT.register((client,screen,w,h)->{
             if(screen instanceof ChatScreen) ScreenEvents.afterExtract(screen).register((s,g,mx,my,delta)->draw(g));
         });
@@ -90,6 +92,18 @@ public final class ChatWaypoints {
     }
     private static void render(GuiGraphicsExtractor g,DeltaTracker delta) {
         if(Minecraft.getInstance().gui.screen()==null) draw(g);
+    }
+    static List<Vec3> lineTargets(List<ChatWaypointBook.Waypoint> points,long time,boolean showLines) {
+        if(!showLines)return List.of();
+        return points.stream().filter(point->time<point.expires()).map(point->{var c=point.coords();return new Vec3(c.x()+.5,c.y()+.5,c.z()+.5);}).toList();
+    }
+    private static void drawLines() {
+        if(!available())return;
+        syncWorld();var mc=Minecraft.getInstance();if(mc.gui.hud.isHidden())return;
+        long time=now();var targets=lineTargets(BOOK.snapshot(time),time,UnsClient.STATS.flag("chatWaypointLine",true));
+        if(targets.isEmpty())return;
+        int color=VisualFeatures.color(UnsClient.STATS.option("chatWaypointColor",4,VisualFeatures.PALETTE.length));
+        for(var destination:targets)NavigationLineRenderer.draw(List.of(destination),mc.player,color,false);
     }
     private static void draw(GuiGraphicsExtractor g) {
         hits=List.of();if(!available()) return;

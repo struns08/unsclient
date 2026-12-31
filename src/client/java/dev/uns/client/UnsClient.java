@@ -55,9 +55,11 @@ public final class UnsClient implements ClientModInitializer {
         SlayerSessionSummary.init();
         FishingHotspots.init();
         RescueSolver.init();
+        Navigation.init();
         PlayerProfileViewer.init();
         ClientTickEvents.END_CLIENT_TICK.register(LoadingTroll::tick);
         LtrClient.init();
+        ForgeRelaySync.init();
         EtherwarpOverlay.init();
         CommandKeybinds.init();
         dev.uns.client.kuudra.KuudraRuntime.init();
@@ -95,6 +97,7 @@ public final class UnsClient implements ClientModInitializer {
             });
             root.then(dev.uns.client.dungeon.RoomCommands.command());
             root.then(PlayerProfileViewer.command());
+            root.then(Navigation.command());
             root.then(ClientCommands.literal("rp").executes(context->dev.uns.client.dungeon.DungeonParty.reparty()));
             var itemSearch=ClientCommands.literal("me").executes(context->{requestItemSearch();return 1;});
             var slayers=ClientCommands.literal("slayers");
@@ -136,7 +139,10 @@ public final class UnsClient implements ClientModInitializer {
                     return 1;
                 }));
             larp.then(ClientCommands.literal("forge").executes(context->ForgeTimerHud.sendList()));
-            root.then(ClientCommands.literal("forge").executes(context->ForgeTimerHud.sendList()));
+            root.then(ClientCommands.literal("forge").executes(context->ForgeTimerHud.sendList())
+                .then(ClientCommands.literal("pair").executes(context->ForgeRelaySync.pair()))
+                .then(ClientCommands.literal("re-pair").executes(context->ForgeRelaySync.pair()))
+                .then(ClientCommands.literal("unlink").executes(context->ForgeRelaySync.unlink())));
             dispatcher.register(larp);
             dispatcher.register(ClientCommands.literal("i").executes(context->{requestItemSearch();return 1;}));
             var ignore=ClientCommands.literal("ignore").then(ClientCommands.literal("forge")

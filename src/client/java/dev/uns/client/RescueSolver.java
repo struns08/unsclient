@@ -129,17 +129,7 @@ final class RescueSolver {
     }
     private static void renderNavigation(Minecraft mc) {
         // Match the navigation renderer's purple/yellow/white world path and curved near segment.
-        if(!path.isEmpty()) {
-            int near=0;double distance=Double.MAX_VALUE;
-            for(int i=0;i<path.size();i++) {double d=path.get(i).distanceToSqr(mc.player.position());if(d<distance) {distance=d;near=i;}}
-            int end=near;double length=0;
-            while(end+1<path.size() && length<8) {length+=path.get(end).distanceTo(path.get(end+1));end++;}
-            Vec3 goal=path.get(end),tangent=end+1<path.size()?path.get(end+1).subtract(goal).normalize():goal.subtract(path.get(near)).normalize();
-            Vec3 eye=mc.player.getEyePosition(),anchor=eye.add(0,-1,0).add(goal.subtract(eye).normalize().scale(.7));
-            Vec3 control=goal.subtract(tangent.scale(anchor.distanceTo(goal)*.5)),previous=anchor;
-            for(int i=1;i<=24;i++) {double t=i/24d;Vec3 next=anchor.scale((1-t)*(1-t)).add(control.scale(2*(1-t)*t)).add(goal.scale(t*t));Gizmos.line(previous,next,targetColor,6);previous=next;}
-            for(int i=end;i+1<path.size();i++) Gizmos.line(path.get(i),path.get(i+1),targetColor,6);
-        }
+        NavigationLineRenderer.draw(path,mc.player,targetColor,false);
         Gizmos.cuboid(new AABB(target,target.add(1,1,1)),GizmoStyle.fill((targetColor&0xffffff)|0x60000000)).setAlwaysOnTop();
         Gizmos.billboardText(targetLabel,target.add(.5,1.7,.5),TextGizmo.Style.forColorAndCentered(targetColor).withScale(.8f)).setAlwaysOnTop();
     }

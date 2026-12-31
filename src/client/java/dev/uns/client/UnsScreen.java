@@ -23,10 +23,10 @@ import java.util.*;
  */
 public final class UnsScreen extends Screen {
     private static final float MIN_W=900,MIN_H=640,MAX_W=1320,MAX_H=820,SIDE_W=212;
-    private enum Page { PROFILE, MODULES, WEBHOOKS, SETTINGS, SKILL_XP }
-    private static final String[] PAGE_TITLES={"Profile","Modules","Webhooks","Settings","Skill XP"};
-    private static final String[] PAGE_SUBTITLES={"Your overview and activity","Manage modules","Discord and integrations","Client settings","Your tracked skill gains"};
-    private static final String[] PAGE_ICONS={"user","grid","globe","gear","up"};
+    private enum Page { PROFILE, MODULES, WEBHOOKS, SETTINGS, SKILL_XP, FORGE_APP }
+    private static final String[] PAGE_TITLES={"Profile","Modules","Webhooks","Settings","Skill XP","Forge App"};
+    private static final String[] PAGE_SUBTITLES={"Your overview and activity","Manage modules","Discord and integrations","Client settings","Your tracked skill gains","Phone pairing and Forge synchronization"};
+    private static final String[] PAGE_ICONS={"user","grid","globe","gear","up","anvil"};
     private static final int[] PLACE_COLORS={0xff53cbb7,0xfff4b663,0xffdf8067,0xff81a8d2,0xffa8bf79,0xffb995cb};
 
     private Page page=UnsClient.STATS.flag("rememberPage",true)
@@ -76,6 +76,7 @@ public final class UnsScreen extends Screen {
     private interface RowDraw { void draw(float x,float y,float w,float h); }
 
     private boolean moduleEnabled(int i) {
+        if(i==Navigation.MODULE) return Navigation.enabled();
         if(i==87) return EtherwarpOverlay.enabled();
         if(i==88) return UnsClient.STATS.flag("confirmDisconnect",false);
         if(i==89) return CommandKeybinds.enabled();
@@ -212,6 +213,7 @@ public final class UnsScreen extends Screen {
         sig.append('|').append(mask);
         if(dialog==8) sig.append(CrystalSharing.status());
         if(dialog==49) sig.append(LtrClient.status()).append(LtrClient.optedIn());
+        if(page==Page.FORGE_APP) sig.append(ForgeRelaySync.revision()).append(System.currentTimeMillis()/1000);
         String signature=sig.toString();
 
         boolean opening=openT<1;
@@ -312,19 +314,21 @@ public final class UnsScreen extends Screen {
         float y=84;
         g.fill(24,y-6,sw-32,1,Ui.BORDER);
         boolean compact=H<760;
+        float navStep=compact?38:42;
         ui.caps("Main",26,y+4,Ui.DIM);y+=24;
         for(Page p:Page.values()) {
-            if(p==Page.SETTINGS || p==Page.SKILL_XP) continue;
+            if(p==Page.SETTINGS || p==Page.SKILL_XP || p==Page.FORGE_APP) continue;
             navItem(y,"nav"+p,PAGE_ICONS[p.ordinal()],PAGE_TITLES[p.ordinal()],page==p,()->go(p));
-            y+=42;
+            y+=navStep;
             if(p==Page.PROFILE) {
-                navItem(y,"navXp","up","Skill XP",page==Page.SKILL_XP,()->go(Page.SKILL_XP));y+=42;
+                navItem(y,"navXp","up","Skill XP",page==Page.SKILL_XP,()->go(Page.SKILL_XP));y+=navStep;
             }
             if(p==Page.MODULES && page==Page.MODULES) y=modulesSubnav(y,compact);
         }
         y+=6;
         ui.caps("Configuration",26,y+2,Ui.DIM);y+=22;
-        navItem(y,"navSettings","gear","Settings",page==Page.SETTINGS,()->go(Page.SETTINGS));y+=42;
+        navItem(y,"navSettings","gear","Settings",page==Page.SETTINGS,()->go(Page.SETTINGS));y+=navStep;
+        navItem(y,"navForgeApp","anvil","Forge App",page==Page.FORGE_APP,()->go(Page.FORGE_APP));y+=navStep;
         y+=6;
         ui.caps("Options",26,y+2,Ui.DIM);y+=22;
         navItem(y,"navHud","hud","HUD editor",false,this::openHudEditor);
@@ -425,6 +429,7 @@ public final class UnsScreen extends Screen {
             case WEBHOOKS -> webhooks(cw);
             case SETTINGS -> settings(cw);
             case SKILL_XP -> skillPage(cw);
+            case FORGE_APP -> forgeApp(cw);
         };
         ui.endOrigin(ox,oy);
         ui.endViewport();
@@ -701,7 +706,8 @@ public final class UnsScreen extends Screen {
         "Scrollable Tooltips",
         "Rescue Solver",
         "Player Profile Viewer",
-        "Glowing Enchants"
+        "Glowing Enchants",
+        "Navigation"
     };
     private static final String[] MODULE_DESCRIPTIONS={
         "",
@@ -806,7 +812,8 @@ public final class UnsScreen extends Screen {
         "Scroll long tooltips upward or downward without changing their native design.",
         "Larp Client's Crimson Isle Rescue Mission agent navigation and colored hostage parkour route.",
         "View player profiles, skills, inventories, pets, progression and more with Larp Client.",
-        "Animate max-level enchantments with rainbow text and highlight the tier below in gold."
+        "Animate max-level enchantments with rainbow text and highlight the tier below in gold.",
+        "Find NPCs and areas with /uns nav, then follow a curved route through the island."
     };
     private static final String[] MODULE_ICONS={"clock","pin","flag","user","search","cube","hud","bolt","map","cursor",
         "wand","sparkle","eye","bar","star","user","bell","target","eye","flame","sword","gem","clock","calendar","anvil","gem","bell","bolt","eye","eye","lock","bell","check","gem","user","layers","search","search","check","clock","cube","lock","star","fish","package","wrench","gem","bar","cube","star","anvil","layers","user","search","sparkle","wand","hud","bell","layers","clock","target","keyboard","map","hud","target","layers",
@@ -819,11 +826,11 @@ public final class UnsScreen extends Screen {
         "user",
         "package",
         "sparkle",
-        "hud","lock","target","cube","search","user","bar","wrench","target","gem","layers","target","target","check","keyboard","lock","layers","clock","user","bar","pin","gem","sword","fish","layers","map","user","sparkle"
+        "hud","lock","target","cube","search","user","bar","wrench","target","gem","layers","target","target","check","keyboard","lock","layers","clock","user","bar","pin","gem","sword","fish","layers","map","user","sparkle","map"
     };
     // Card order follows how features are used together. IDs stay stable for saved settings.
     private static final int[][] MODULE_GROUPS={
-        {101,37,40,33,48,34,89,35,95,88,93,1,42,96,98,39,94,54,11,49}, // General: storage, social, trackers, display
+        {101,37,40,33,48,103,34,89,35,95,88,93,1,42,96,98,39,94,54,11,49}, // General: storage, social, trackers, display
         {6,2,3,7,46,8},                     // Mining: commissions, progression, navigation
         {20,97,28,83},                          // Combat
         {47,44,45,18,90,15,9,43,61,62,64,65},              // Utility: inventory, camera, input
@@ -927,6 +934,7 @@ public final class UnsScreen extends Screen {
             case 100 -> {UnsClient.STATS.setFlag("rescueSolver",!RescueSolver.enabled());RescueSolver.reset();}
             case 101 -> UnsClient.STATS.setFlag("playerProfileViewer",!PlayerProfileViewer.enabled());
             case 102 -> UnsClient.STATS.setFlag("glowingEnchants",!GlowingEnchants.enabled());
+            case 103 -> {UnsClient.STATS.setFlag("navigation",!Navigation.enabled());Navigation.stop(false);}
             case 85 -> UnsClient.STATS.setFlag("miningSpreadOverlay",!MiningAreaOverlays.spreadEnabled());
             case 86 -> UnsClient.STATS.setFlag("pickobulusArea",!MiningAreaOverlays.pickobulusEnabled());
             case 84 -> UnsClient.STATS.setFlag("itemPriceTooltips",!ItemInfoTooltips.enabled());
@@ -1042,6 +1050,44 @@ public final class UnsScreen extends Screen {
     // =====================================================================================
     private record Section(String title,String icon,int color,List<Row> rows) {}
     private String idPrefix="s:";
+
+    private static String forgeDate(long milliseconds){
+        if(milliseconds<=0)return "Not recorded yet";
+        return java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy, HH:mm",Locale.getDefault()).withZone(java.time.ZoneId.systemDefault()).format(java.time.Instant.ofEpochMilli(milliseconds));
+    }
+    private void confirmForgeUnpair(ForgeRelaySync.Device device){
+        String title=device==null?"Unpair all phones?":"Unpair "+device.name()+"?";
+        String detail=device==null?"All paired phones will lose relay access and Forge App uploads will stop. Saved plans stay on the phones.":"This phone will lose access to your relay data. Other paired phones remain connected. Offline reminders stop when the phone next refreshes.";
+        minecraft.gui.setScreen(new net.minecraft.client.gui.screens.ConfirmScreen(confirm->{
+            minecraft.gui.setScreen(this);forceRedraw=true;
+            if(confirm){if(device==null)ForgeRelaySync.unlink();else ForgeRelaySync.unpairDevice(device.id());}
+        },Component.literal(title),Component.literal(detail)));
+    }
+    private float forgeApp(float w){
+        ForgeRelaySync.refreshStatus(false);idPrefix="forgeApp:";boxed=false;
+        List<Row> rows=new ArrayList<>();
+        rows.add(noteRow("Forge App",ForgeRelaySync.status(),"Pair your phone once. Known data uploads every 5 minutes; Forge changes sync sooner."));
+        rows.add(infoRow("Minecraft account",playerName()));
+        rows.add(infoRow("Last successful upload",forgeDate(ForgeRelaySync.lastUploadAt())));
+        rows.add(actionRow("Pair a phone","Generate a single-use code valid for 10 minutes.","Pair",true,ForgeRelaySync::pair));
+        String code=ForgeRelaySync.pairingCode();
+        if(!code.isEmpty()){
+            long seconds=Math.max(0,(ForgeRelaySync.pairingExpiresAt()-System.currentTimeMillis()+999)/1000);
+            rows.add(actionRow(code,"One-time code · expires in "+seconds/60+"m "+seconds%60+"s","Copy code",false,()->minecraft.keyboardHandler.setClipboard(code)));
+        }
+        rows.add(actionRow("Force sync","Upload the currently known Forge, materials and profile data now.","Sync now",true,ForgeRelaySync::forceSync));
+        rows.add(actionRow("Re-pair","Generate a new code, then re-pair the phone in its settings.","Re-pair",false,ForgeRelaySync::pair));
+        rows.add(actionRow("Refresh paired devices","Check which phones are connected to this Minecraft account.","Refresh",false,()->ForgeRelaySync.refreshStatus(true)));
+        for(var device:ForgeRelaySync.devices()){
+            rows.add(actionRow(device.name()+" · "+device.platform(),"Paired "+forgeDate(device.pairedAt()),"Unpair",false,()->confirmForgeUnpair(device)));
+            if(device.lastSeenAt()>0)rows.add(infoRow("Last seen · "+device.name(),forgeDate(device.lastSeenAt())));
+        }
+        if(!ForgeRelaySync.devices().isEmpty() || ForgeRelaySync.enabled())
+            rows.add(actionRow("Unpair all phones","Revoke every phone and stop uploads for this account.","Unpair all",false,()->confirmForgeUnpair(null)));
+        if(!query.isBlank())rows.removeIf(row->!matches(row.keys));
+        float height=70;for(var row:rows)height+=row.h;
+        drawSection(0,0,w,height,new Section("Forge App","anvil",Ui.ACCENT,rows));return height;
+    }
 
     private float settings(float w) {
         idPrefix="s:";boxed=false;
@@ -2456,9 +2502,21 @@ public final class UnsScreen extends Screen {
                 rows.add(actionRow("Selected player","Open the player named above.","View profile",true,PlayerProfileViewer::openSaved));
             }
             case 102 -> rows.add(noteRow("Enchantment highlights","Maximum-level enchants use bold, moving rainbow text. The tier immediately below uses bold gold text.","Uses the same enchant table and 2.8-second color cycle as the profile viewer. Item names, descriptions, stats and price lines are left intact."));
+            case 103 -> {
+                rows.add(noteRow("Island navigation","Use /uns nav to list destinations, /uns nav <name> to search, /uns nav <x> <y> <z> for a coordinate goal, and /uns nav stop to cancel.","Relative ~ coordinates work too. Routes use bundled island maps and the same curved line renderer as Rescue Solver."));
+                boolean instant=UnsClient.STATS.flag("navigationInstant",true),eye=UnsClient.STATS.flag("navigationStartEye",false),marker=UnsClient.STATS.flag("navigationMarker",true),distance=UnsClient.STATS.flag("navigationDistance",true);
+                rows.add(toggleRow("Instant navigation","Start immediately for an exact destination name or a single search result.",instant,()->UnsClient.STATS.setFlag("navigationInstant",!instant)));
+                rows.add(toggleRow("Start from eye","Start the curved line at eye height instead of the Rescue Solver's lower anchor.",eye,()->UnsClient.STATS.setFlag("navigationStartEye",!eye)));
+                rows.add(toggleRow("Destination box","Highlight the destination through blocks.",marker,()->UnsClient.STATS.setFlag("navigationMarker",!marker)));
+                rows.add(toggleRow("Distance and progress","Show route distance and completion percentage on the destination label.",distance,()->UnsClient.STATS.setFlag("navigationDistance",!distance)));
+                rows.add(colorRow("Route color","navigationColor",7));
+                rows.add(actionRow("Current destination",Navigation.destination(),"Stop navigation",false,()->Navigation.stop(true)));
+            }
             case 95 -> {
                 rows.add(noteRow("Coordinate messages","Player and server chat coordinate messages get an UNS Display waypoint [SHOW WAYPOINT] button.","Recognizes X: 123, Y: 64, Z: -456 or 123, 64, -456 or 123 64 -456. Clicking starts a 60-second marker; no server command is sent."));
                 rows.add(noteRow("Remove a waypoint","Open chat to use the cursor, then Shift-left-click a waypoint label. You can also aim at its label and Shift-left-click in-game.","Use /cwaypoint clear to remove all active markers. Changing worlds or disabling the module also clears them."));
+                boolean line=UnsClient.STATS.flag("chatWaypointLine",true);
+                rows.add(toggleRow("Waypoint line","Draw a guide line to each active chat waypoint using the Navigation and Rescue Solver line style. Turning it off keeps the waypoint marker.",line,()->UnsClient.STATS.setFlag("chatWaypointLine",!line)));
                 rows.add(colorRow("Waypoint color","chatWaypointColor",4));
                 rows.add(actionRow("Active chat waypoints","Remove all current chat markers.","Clear waypoints",false,()->ChatWaypoints.clear(true)));
             }
@@ -2541,7 +2599,7 @@ public final class UnsScreen extends Screen {
                 rows.add(sliderRow("Animation cutoff","Restart repeated swings at this point. 100% plays the full swing.",cutoff+"%",(cutoff-1)/99f,
                     value->UnsClient.STATS.setOption("heldItemAnimationCutoff",1+Math.round(value*99))));
                 boolean resetOnClick=HeldItemVisuals.resetOnClick();
-                rows.add(toggleRow("Reset on click or new block","Restart on each attack press or when you start mining a different block.",
+                rows.add(toggleRow("Reset on every block","Start one fresh visual stroke for each mined block and each new attack press.",
                     resetOnClick,()->UnsClient.STATS.setFlag("heldItemResetOnClick",!resetOnClick)));
                 rows.add(actionRow("Reset held items","Restore main hand size, position and swing settings.","Reset",false,HeldItemVisuals::resetSettings));
             }
@@ -3141,7 +3199,8 @@ public final class UnsScreen extends Screen {
         if(index==100) {UnsClient.STATS.setFlag("rescueAgentPath",true);UnsClient.STATS.setFlag("rescueHostagePath",true);UnsClient.STATS.setFlag("rescueChroma",true);UnsClient.STATS.setOption("rescueLookAhead",1);UnsClient.STATS.setOption("rescueVariant",0);UnsClient.STATS.setOption("rescueFaction",0);UnsClient.STATS.setTextOption("rescueSolidColor","3C0000FF");RescueSolver.reset();return;}
         if(index==101) {UnsClient.STATS.setTextOption("profileViewerPlayer","");return;}
         if(index==102) return; // No extra settings; the module toggle controls this effect.
-        if(index==95) {UnsClient.STATS.setOption("chatWaypointColor",4);HudStyle.setChoice(index,0);ChatWaypoints.clear(false);return;}
+        if(index==103) {UnsClient.STATS.setFlag("navigationInstant",true);UnsClient.STATS.setFlag("navigationStartEye",false);UnsClient.STATS.setFlag("navigationMarker",true);UnsClient.STATS.setFlag("navigationDistance",true);UnsClient.STATS.setOption("navigationColor",7);Navigation.stop(false);return;}
+        if(index==95) {UnsClient.STATS.setOption("chatWaypointColor",4);UnsClient.STATS.setFlag("chatWaypointLine",true);HudStyle.setChoice(index,0);ChatWaypoints.clear(false);return;}
         if(index==92) {
             UnsClient.STATS.setOption("treeRegrowthSeconds",55);UnsClient.STATS.setOption("treeRegrowthRange",48);UnsClient.STATS.setOption("treeRegrowthColor",5);
             UnsClient.STATS.setFlag("treeRegrowthLearn",true);TreeRegrowth.reset();return;
