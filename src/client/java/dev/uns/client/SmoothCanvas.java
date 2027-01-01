@@ -258,6 +258,7 @@ final class SmoothCanvas {
     float textWidth(String text,float size,boolean bold) { return textWidth(text,size,bold,0); }
     float textWidth(String text,float size,boolean bold,float tracking) {
         FontAtlas font=bold?BOLD:REG;
+        text=UiText.readable(text,font::supports);
         float width=0;
         for(int i=0;i<text.length();) {
             int cp=text.codePointAt(i);i+=Character.charCount(cp);
@@ -268,6 +269,7 @@ final class SmoothCanvas {
     void text(String text,float x,float y,float size,int color,boolean bold) { text(text,x,y,size,color,bold,0); }
     void text(String text,float x,float y,float size,int color,boolean bold,float tracking) {
         FontAtlas font=bold?BOLD:REG;
+        text=UiText.readable(text,font::supports);
         float factor=size/48, pen=x, baseline=y+font.ascent*factor;
         for(int i=0;i<text.length();) {
             int cp=text.codePointAt(i);i+=Character.charCount(cp);
@@ -335,6 +337,7 @@ final class SmoothCanvas {
     private static final class FontAtlas {
         final Glyph[] glyphs=new Glyph[256];
         float ascent;
+        boolean supports(int cp) {return cp>=0&&cp<glyphs.length&&glyphs[cp]!=null;}
         Glyph glyph(int cp) { return cp>=0 && cp<256 && glyphs[cp]!=null?glyphs[cp]:glyphs['?']; }
         static FontAtlas load(String name) {
             try(var in=new DataInputStream(new BufferedInputStream(

@@ -1,7 +1,6 @@
 package dev.uns.client;
 
 import java.util.Locale;
-import java.util.regex.Pattern;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -11,20 +10,21 @@ import tech.thatgravyboat.skyblockapi.api.profile.items.storage.StorageAPI;
 
 /** Draws already-synced storage contents beside the normal item tooltip. */
 public final class StoragePreview {
-    private static final Pattern PAGE=Pattern.compile("(?i)^(Ender Chest Page|Backpack Slot)\\s+(\\d+).*$");
     private StoragePreview() {}
 
     public static void draw(GuiGraphicsExtractor g,AbstractContainerScreen<?> screen,Slot slot,int mouseX,int mouseY) {
         var client=Minecraft.getInstance();
-        if(!UnsClient.STATS.flag("storagePreview",false) || !SkyblockContext.onSkyblock(client)
+        if(!UnsClient.STATS.flag("storagePreview",false) || !UnsClient.STATS.flag("storageContentPreview",true)
+                || !SkyblockContext.onSkyblock(client) || StorageRenamer.editing(screen)
                 || slot==null || !slot.hasItem()
                 || !screen.getTitle().getString().toLowerCase(Locale.ROOT).contains("storage")) return;
-        var match=PAGE.matcher(slot.getItem().getHoverName().getString().replaceAll("§.","").strip());
-        if(!match.matches()) return;
-        int index;
-        try {index=Integer.parseInt(match.group(2))-1;} catch(NumberFormatException ex) {return;}
-        var pages=match.group(1).toLowerCase(Locale.ROOT).startsWith("ender")
-            ?StorageAPI.INSTANCE.getEnderchests():StorageAPI.INSTANCE.getBackpacks();
+        var identity=StorageNameRules.entry(slot.getItem().getHoverName().getString());
+        if(identity==null) return;
+        int index=identity.number()-1;
+        boolean rift=tech.thatgravyboat.skyblockapi.api.location.LocationAPI.INSTANCE.getIsland()
+            ==tech.thatgravyboat.skyblockapi.api.location.SkyBlockIsland.THE_RIFT;
+        var pages=identity.kind()==StorageNameRules.Kind.BACKPACK?StorageAPI.INSTANCE.getBackpacks()
+            :rift?StorageAPI.INSTANCE.getRiftStorage():StorageAPI.INSTANCE.getEnderchests();
         var page=pages.stream().filter(p->p.getIndex()==index).findFirst().orElse(null);
         if(page==null) return;
         var items=page.getItems();
@@ -39,7 +39,8 @@ public final class StoragePreview {
         Ui.theme(UnsClient.STATS.option("uiTheme",Ui.DEFAULT_THEME,Ui.THEMES.length));
         var pose=g.pose();pose.pushMatrix();pose.translate(x,y);pose.scale(scale,scale);
         g.fill(0,0,w,h,0xf20c1019);g.fill(0,0,w,2,Ui.ACCENT);
-        g.text(client.font,"STORAGE PREVIEW",7,8,Ui.ACCENT,false);
+        String heading=StorageRenamer.previewName(identity);
+        g.text(client.font,client.font.plainSubstrByWidth(heading,w-14),7,8,Ui.ACCENT,false);
         for(int i=0;i<rows*9;i++) {
             int px=5+(i%9)*18,py=22+(i/9)*18;
             g.fill(px,py,px+17,py+17,0xff242332);

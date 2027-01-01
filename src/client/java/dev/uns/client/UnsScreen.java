@@ -76,6 +76,9 @@ public final class UnsScreen extends Screen {
     private interface RowDraw { void draw(float x,float y,float w,float h); }
 
     private boolean moduleEnabled(int i) {
+        if(i==VanquisherTracker.MODULE) return VanquisherTracker.enabled();
+        if(i==105) return AutoJoinSkyblock.enabled();
+        if(i==106) return ItemCollectionLog.enabled();
         if(i==Navigation.MODULE) return Navigation.enabled();
         if(i==87) return EtherwarpOverlay.enabled();
         if(i==88) return UnsClient.STATS.flag("confirmDisconnect",false);
@@ -669,7 +672,7 @@ public final class UnsScreen extends Screen {
         "Puzzler Solver","Commission HUD","Powder HUD","Crystal Hollows Minimap","Auto Clicker",
         "Experimentation Solver","Block Breaking Particles","Ghost Outline","Fancy Bars",
         "Item Rarity","Hide Player in Third Person","Ability Ready","Custom Glow","Freelook","Hide Player Fire","Slayer Assist","Rare Drop Alerts",
-        "Ability Cooldown HUD","Event Alerts","Forge Reminder","Fire Sale Alerts","","Fuel Notifications","Zealot Outline","Hide XP Balls","","Sack Notifications","Completed Commission","Sack Value","Party Assist","Copy Message","Metal Detector Solver","Item Search","Commission Highlight","Fishing Timer","Storage Preview","Treasure Chest Solver","Pet Display","Quick Fish","Grab Crafted Items from Sacks","Drill Lore Cleanup","HOTM Helper","Custom Profit Tracker","Crafting Helper","Secret Stuff","Forge Timer","Hide Enchant Descriptions","Player Glow","Zoom","Fullbright","Viewmodels","Custom Hotbar","Custom Chat","Custom Font","Run Overview","Custom Outline","Programmable Farmer","Red Sand/Mycelium Farmer","Picture in Picture","Diana","Slot Swapping",
+        "Ability Cooldown HUD","Event Alerts","Forge Reminder","Fire Sale Alerts","","Fuel Notifications","Zealot Outline","Hide XP Balls","","Sack Notifications","Completed Commission","Sack Value","Party Assist","Copy Message","Metal Detector Solver","Item Search","Commission Highlight","Fishing Timer","Storage Preview","Treasure Chest Solver","Pet Display","Quick Fish","Grab Crafted Items from Sacks","Drill Lore Cleanup","HOTM Helper","Custom Profit Tracker","Crafting Helper","Secret Stuff","Forge Timer","Hide Enchant Descriptions","Player Glow","Zoom","Fullbright","Viewmodel","Custom Hotbar","Custom Chat","Custom Font","Run Overview","Custom Outline","Programmable Farmer","Red Sand/Mycelium Farmer","Picture in Picture","Diana","Slot Swapping",
         "Dungeon Map",
         "Dungeon Secrets",
         "Room Puzzles",
@@ -707,7 +710,10 @@ public final class UnsScreen extends Screen {
         "Rescue Solver",
         "Player Profile Viewer",
         "Glowing Enchants",
-        "Navigation"
+        "Navigation",
+        "Vanquisher Tracker",
+        "Auto Join SkyBlock",
+        "Item Collection Log"
     };
     private static final String[] MODULE_DESCRIPTIONS={
         "",
@@ -750,7 +756,7 @@ public final class UnsScreen extends Screen {
         "Search your inventory and synced storage for items.",
         "Highlights completed commissions in the emissary menu.",
         "Shows how long your fishing bobber has been in the water.",
-        "Preview synced backpacks and Ender Chest pages in the Storage menu.",
+        "Preview and rename backpacks and Ender Chest pages, with saved names for each profile.",
         "Marks the lock-picking spot on Crystal Hollows treasure chests.",
         "Shows your equipped pet, level and XP progress in a movable HUD card.",
         "Reels in and recasts on fishing dings and tracks session catches. Disabled inside Kuudra; works on the Crimson Isle.",
@@ -765,7 +771,7 @@ public final class UnsScreen extends Screen {
         "Outlines selected player usernames through walls with a configurable color.",
         "Hold C to zoom; scroll to adjust magnification and release to restore normal view.",
         "Brightens dark areas without changing your saved brightness setting.",
-        "Adjust main-hand item size, position and swing animation.",
+        "Customize held-item and hand position, axis scale, rotation, swing timing and equip animations.",
         "A translucent rounded hotbar with a smoothly moving selected-slot outline.",
         "Animated chat panel with configurable history and a hold-to-peek key.",
         "Apply the selected font to default Minecraft text.",
@@ -813,7 +819,10 @@ public final class UnsScreen extends Screen {
         "Larp Client's Crimson Isle Rescue Mission agent navigation and colored hostage parkour route.",
         "View player profiles, skills, inventories, pets, progression and more with Larp Client.",
         "Animate max-level enchantments with rainbow text and highlight the tier below in gold.",
-        "Find NPCs and areas with /uns nav, then follow a curved route through the island."
+        "Find NPCs and areas with /uns nav, then follow a curved route through the island.",
+        "Shows the server's Vanquisher pity progress and kills remaining on the Crimson Isle.",
+        "Automatically join SkyBlock after connecting to the Hypixel main lobby.",
+        "A small fading list of item gains and losses, with colored names and no background."
     };
     private static final String[] MODULE_ICONS={"clock","pin","flag","user","search","cube","hud","bolt","map","cursor",
         "wand","sparkle","eye","bar","star","user","bell","target","eye","flame","sword","gem","clock","calendar","anvil","gem","bell","bolt","eye","eye","lock","bell","check","gem","user","layers","search","search","check","clock","cube","lock","star","fish","package","wrench","gem","bar","cube","star","anvil","layers","user","search","sparkle","wand","hud","bell","layers","clock","target","keyboard","map","hud","target","layers",
@@ -826,13 +835,13 @@ public final class UnsScreen extends Screen {
         "user",
         "package",
         "sparkle",
-        "hud","lock","target","cube","search","user","bar","wrench","target","gem","layers","target","target","check","keyboard","lock","layers","clock","user","bar","pin","gem","sword","fish","layers","map","user","sparkle","map"
+        "hud","lock","target","cube","search","user","bar","wrench","target","gem","layers","target","target","check","keyboard","lock","layers","clock","user","bar","pin","gem","sword","fish","layers","map","user","sparkle","map","target","pin","package"
     };
     // Card order follows how features are used together. IDs stay stable for saved settings.
     private static final int[][] MODULE_GROUPS={
-        {101,37,40,33,48,103,34,89,35,95,88,93,1,42,96,98,39,94,54,11,49}, // General: storage, social, trackers, display
+        {101,105,37,40,33,48,103,34,89,35,95,88,93,1,42,106,96,98,39,94,54,11,49}, // General: storage, social, trackers, display
         {6,2,3,7,46,8},                     // Mining: commissions, progression, navigation
-        {20,97,28,83},                          // Combat
+        {20,97,104,28,83},                          // Combat
         {47,44,45,18,90,15,9,43,61,62,64,65},              // Utility: inventory, camera, input
         {4,5,36,41,100,10},                  // Solvers: mining tasks, Rescue and experimentation
         {56,13,57,58,50,55,53,14,84,51,102,99,85,86,91,92,87,38,60,17,52,12,19,29,63}, // Visuals: HUD, view, items, highlights
@@ -844,7 +853,7 @@ public final class UnsScreen extends Screen {
     private static final int[] GROUP_TINT={0xffa997ff,0xff53cbb7,0xffdf8067,0xfff4b663,0xffd18be4,0xff81a8d2,0xffa8bf79,0xffeb8c67,0xffa997ff};
 
     private boolean hasConfig(int i) {
-        return i>=66 || i==2 || i==3 || i==4 || i==5 || i==6 || i==7 || i==8 || i==9 || i==10 || i==12 || i==13 || i==14 || i==15 || i==16 || i==17 || i==18 || i==20 || i==21 || i==22 || i==23 || i==24 || i==25 || i==27 || i==28 || i==31 || i==32 || i==33 || i==34 || i==36 || i==37 || i==39 || i==41 || i==42 || i==43 || i==45 || i==46 || i==47 || i==48 || i==49 || i==50 || i==52 || i==53 || i==55 || i==56 || i==57 || i==58 || i==59 || i==60 || i==61 || i==62 || i==64 || i==65;
+        return i>=66 || i==2 || i==3 || i==4 || i==5 || i==6 || i==7 || i==8 || i==9 || i==10 || i==12 || i==13 || i==14 || i==15 || i==16 || i==17 || i==18 || i==20 || i==21 || i==22 || i==23 || i==24 || i==25 || i==27 || i==28 || i==31 || i==32 || i==33 || i==34 || i==36 || i==37 || i==39 || i==40 || i==41 || i==42 || i==43 || i==45 || i==46 || i==47 || i==48 || i==49 || i==50 || i==52 || i==53 || i==55 || i==56 || i==57 || i==58 || i==59 || i==60 || i==61 || i==62 || i==64 || i==65;
     }
     private float modules(float w,long now) {
         float gap=12,minCard=252;
@@ -935,6 +944,9 @@ public final class UnsScreen extends Screen {
             case 101 -> UnsClient.STATS.setFlag("playerProfileViewer",!PlayerProfileViewer.enabled());
             case 102 -> UnsClient.STATS.setFlag("glowingEnchants",!GlowingEnchants.enabled());
             case 103 -> {UnsClient.STATS.setFlag("navigation",!Navigation.enabled());Navigation.stop(false);}
+            case 104 -> UnsClient.STATS.setFlag("vanquisherTracker",!VanquisherTracker.enabled());
+            case 105 -> UnsClient.STATS.setFlag("autoJoinSkyblock",!AutoJoinSkyblock.enabled());
+            case 106 -> {UnsClient.STATS.setFlag("itemCollectionLog",!ItemCollectionLog.enabled());ItemCollectionLog.reset();}
             case 85 -> UnsClient.STATS.setFlag("miningSpreadOverlay",!MiningAreaOverlays.spreadEnabled());
             case 86 -> UnsClient.STATS.setFlag("pickobulusArea",!MiningAreaOverlays.pickobulusEnabled());
             case 84 -> UnsClient.STATS.setFlag("itemPriceTooltips",!ItemInfoTooltips.enabled());
@@ -1066,7 +1078,7 @@ public final class UnsScreen extends Screen {
     private float forgeApp(float w){
         ForgeRelaySync.refreshStatus(false);idPrefix="forgeApp:";boxed=false;
         List<Row> rows=new ArrayList<>();
-        rows.add(noteRow("Forge App",ForgeRelaySync.status(),"Pair your phone once. Known data uploads every 5 minutes; Forge changes sync sooner."));
+        rows.add(noteRow("Forge App",ForgeRelaySync.status(),"All known Forge, skills, materials, profile and HOTM data sync every 5 minutes and 5 seconds after closing a menu. Open Skills and unvisited storage pages once to read their data."));
         rows.add(infoRow("Minecraft account",playerName()));
         rows.add(infoRow("Last successful upload",forgeDate(ForgeRelaySync.lastUploadAt())));
         rows.add(actionRow("Pair a phone","Generate a single-use code valid for 10 minutes.","Pair",true,ForgeRelaySync::pair));
@@ -1075,7 +1087,7 @@ public final class UnsScreen extends Screen {
             long seconds=Math.max(0,(ForgeRelaySync.pairingExpiresAt()-System.currentTimeMillis()+999)/1000);
             rows.add(actionRow(code,"One-time code · expires in "+seconds/60+"m "+seconds%60+"s","Copy code",false,()->minecraft.keyboardHandler.setClipboard(code)));
         }
-        rows.add(actionRow("Force sync","Upload the currently known Forge, materials and profile data now.","Sync now",true,ForgeRelaySync::forceSync));
+        rows.add(actionRow("Force sync","Read and upload current Forge, skills, materials, profile and HOTM data now.","Sync now",true,ForgeRelaySync::forceSync));
         rows.add(actionRow("Re-pair","Generate a new code, then re-pair the phone in its settings.","Re-pair",false,ForgeRelaySync::pair));
         rows.add(actionRow("Refresh paired devices","Check which phones are connected to this Minecraft account.","Refresh",false,()->ForgeRelaySync.refreshStatus(true)));
         for(var device:ForgeRelaySync.devices()){
@@ -1284,6 +1296,7 @@ public final class UnsScreen extends Screen {
                 rows.add(dungeonSlider("borderWidth","Border width",1,1,5));
                 rows.add(dungeonSlider("borderSpeed","Rainbow cycles per minute",6,1,24));
                 rows.add(dungeonSlider("headSize","Player head size",6,3,12));
+                rows.add(dungeonSlider("ownArrowSize","Own arrow size",14,8,20));
                 rows.add(dungeonChoice("checkStyle","Checkmarks","Regular","Vanilla"));
                 rows.add(dungeonSlider("markScale","Checkmark size (%)",100,50,200));
                 for(var entry:List.of("mapBackground Map background","borderColor Border color",
@@ -2430,7 +2443,7 @@ public final class UnsScreen extends Screen {
         for(String id:sounds.stream().skip(soundOffset*8L).limit(8).toList())
             rows.add(actionRow(id,"Set as notification sound.","Select",false,()->UnsClient.STATS.setTextOption("diana.sound",id)));
     }
-    private static final Set<Integer> HUD_DESIGN_MODULES=Set.of(4,5,6,7,8,13,16,20,21,22,23,25,27,32,33,36,37,39,42,43,47,48,50,64,83,94,95,96,97);
+    private static final Set<Integer> HUD_DESIGN_MODULES=Set.of(4,5,6,7,8,13,16,20,21,22,23,25,27,32,33,36,37,39,42,43,47,48,50,64,72,83,94,95,96,97,104);
     private List<Row> dialogRows(int index) {
         List<Row> rows=new ArrayList<>();
         if(HUD_DESIGN_MODULES.contains(index) && (index!=64 || dialogPage==0))
@@ -2501,7 +2514,29 @@ public final class UnsScreen extends Screen {
                 rows.add(textListRow("profileViewerPlayer","Player name","Enter the player whose profile you want to view.","","Example: 3v4s"));
                 rows.add(actionRow("Selected player","Open the player named above.","View profile",true,PlayerProfileViewer::openSaved));
             }
-            case 102 -> rows.add(noteRow("Enchantment highlights","Maximum-level enchants use bold, moving rainbow text. The tier immediately below uses bold gold text.","Uses the same enchant table and 2.8-second color cycle as the profile viewer. Item names, descriptions, stats and price lines are left intact."));
+            case 102 -> {
+                rows.add(noteRow("Enchantment highlights","Maximum-level enchants use bold, moving rainbow text. The tier immediately below uses bold gold text.","Uses the same enchant table and 2.8-second color cycle as the profile viewer. Item names, descriptions, stats and price lines are left intact."));
+                boolean levels=UnsClient.STATS.flag("bookLevelNumbers",true);
+                rows.add(toggleRow("Book level numbers","Show the enchant code at bottom-left and level at bottom-right, both at the same size and using the enchant's tooltip color. Stack quantities sit above; multi-enchant books use the highest level.",levels,()->UnsClient.STATS.setFlag("bookLevelNumbers",!levels)));
+            }
+            case 105 -> {
+                rows.add(noteRow("Join automatically","After connecting to Hypixel, join SkyBlock once the main lobby has synced.","Runs once per connection. Already in SkyBlock or another game? Your current game is left alone."));
+            }
+            case 106 -> {
+                rows.add(stepSlider("itemCollectionSeconds","Display time","How long each change stays on screen, including its fade-out.",2,6,i->(i+3)+" seconds"));
+                rows.add(stepSlider("itemCollectionRows","Visible entries","Maximum number of lines in the feed.",3,8,i->Integer.toString(i+3)));
+                boolean gains=UnsClient.STATS.flag("itemCollectionGains",true),losses=UnsClient.STATS.flag("itemCollectionLosses",true);
+                rows.add(toggleRow("Item gains","Show positive changes in green.",gains,()->UnsClient.STATS.setFlag("itemCollectionGains",!gains)));
+                rows.add(toggleRow("Item losses","Show negative changes in red.",losses,()->UnsClient.STATS.setFlag("itemCollectionLosses",!losses)));
+                rows.add(noteRow("Movable text feed","Move and scale Item Collection Log in the Game HUD tab of the HUD editor.","Starts at the top right. Tracks items entering or leaving your inventory and signed sack changes. Existing holdings and rearranging inventory slots are not new gains."));
+            }
+            case 104 -> {
+                rows.add(noteRow("Server pity counter","Enable the Pity tab widget, or open /pity and its Crimson Isle page to sync the Vanquisher counter.","750 eligible kills reach pity. Percentage-only server data is marked as an estimate; nearby players' kills are never counted as yours."));
+                boolean background=UnsClient.STATS.flag("vanquisherBackground",true),bar=UnsClient.STATS.flag("vanquisherProgressBar",true),island=UnsClient.STATS.flag("vanquisherOnlyCrimson",true);
+                rows.add(toggleRow("HUD background","Use your selected HUD design behind the counter.",background,()->UnsClient.STATS.setFlag("vanquisherBackground",!background)));
+                rows.add(toggleRow("Progress bar","Show progress towards guaranteed pity.",bar,()->UnsClient.STATS.setFlag("vanquisherProgressBar",!bar)));
+                rows.add(toggleRow("Only Crimson Isle","Hide the counter on other islands.",island,()->UnsClient.STATS.setFlag("vanquisherOnlyCrimson",!island)));
+            }
             case 103 -> {
                 rows.add(noteRow("Island navigation","Use /uns nav to list destinations, /uns nav <name> to search, /uns nav <x> <y> <z> for a coordinate goal, and /uns nav stop to cancel.","Relative ~ coordinates work too. Routes use bundled island maps and the same curved line renderer as Rescue Solver."));
                 boolean instant=UnsClient.STATS.flag("navigationInstant",true),eye=UnsClient.STATS.flag("navigationStartEye",false),marker=UnsClient.STATS.flag("navigationMarker",true),distance=UnsClient.STATS.flag("navigationDistance",true);
@@ -2577,31 +2612,20 @@ public final class UnsScreen extends Screen {
                 boolean animate=UnsClient.STATS.flag("customHotbarAnimation",true);
                 rows.add(toggleRow("Smooth selection","Slide the outline smoothly when changing slots.",animate,
                     ()->UnsClient.STATS.setFlag("customHotbarAnimation",!animate)));
-                int opacity=UnsClient.STATS.option("customHotbarOpacity",70,101);
-                rows.add(sliderRow("Background opacity","Adjust the dark translucent hotbar background.",opacity+"%",(opacity-20)/80f,
+                boolean nameBackground=UnsClient.STATS.flag("customHotbarItemNameBackground",true);
+                rows.add(toggleRow("Item name background","Show the background and border behind the selected item's name.",nameBackground,
+                    ()->UnsClient.STATS.setFlag("customHotbarItemNameBackground",!nameBackground)));
+                int opacity=CustomHotbar.backgroundOpacity();
+                rows.add(sliderRow("Background opacity","Adjust the hotbar and item-name background opacity together.",opacity+"%",(opacity-20)/80f,
                     value->UnsClient.STATS.setOption("customHotbarOpacity",20+Math.round(value*80))));
             }
             case 55 -> {
-                int size=UnsClient.STATS.option("heldItemMainSize",100,151);
-                rows.add(sliderRow("Main hand size","Scale the held item from 25% to 150%.",size+"%",(size-25)/125f,
-                    value->UnsClient.STATS.setOption("heldItemMainSize",25+Math.round(value*125))));
-                for(String axis:new String[]{"X","Y","Z"}) {
-                    String key="heldItemMain"+axis;
-                    int offset=UnsClient.STATS.option(key,100,201);
-                    rows.add(sliderRow("Main hand "+axis,axis.equals("X")?"Move left or right.":axis.equals("Y")?"Move down or up.":"Move farther away or closer.",
-                        String.format(java.util.Locale.ROOT,"%+.2f",(offset-100)/100f),offset/200f,
-                        value->UnsClient.STATS.setOption(key,Math.round(value*200))));
+                for(var setting:Viewmodel.TOGGLES) {
+                    boolean on=setting.value();rows.add(toggleRow(setting.title(),setting.detail(),on,()->UnsClient.STATS.setFlag("viewmodel."+setting.key(),!on)));
                 }
-                int speed=HeldItemVisuals.swingSpeed(), minimum=HeldItemVisuals.MIN_SWING_SPEED;
-                rows.add(sliderRow("Swing speed","Timing of the first-person swing animation.",speed+"%",(speed-minimum)/(300f-minimum),
-                    value->UnsClient.STATS.setOption("heldItemSwingSpeed",minimum+Math.round(value*(300-minimum)))));
-                int cutoff=HeldItemVisuals.animationCutoff();
-                rows.add(sliderRow("Animation cutoff","Restart repeated swings at this point. 100% plays the full swing.",cutoff+"%",(cutoff-1)/99f,
-                    value->UnsClient.STATS.setOption("heldItemAnimationCutoff",1+Math.round(value*99))));
-                boolean resetOnClick=HeldItemVisuals.resetOnClick();
-                rows.add(toggleRow("Reset on every block","Start one fresh visual stroke for each mined block and each new attack press.",
-                    resetOnClick,()->UnsClient.STATS.setFlag("heldItemResetOnClick",!resetOnClick)));
-                rows.add(actionRow("Reset held items","Restore main hand size, position and swing settings.","Reset",false,HeldItemVisuals::resetSettings));
+                for(var setting:Viewmodel.VALUES)
+                    rows.add(stepSlider("viewmodel."+setting.key(),setting.title(),setting.detail(),setting.initialIndex(),setting.steps(),setting::label));
+                rows.add(actionRow("Reset Viewmodel","Restore neutral transforms and the default swing/equip settings.","Reset",false,Viewmodel::resetSettings));
             }
             case 53 -> {
                 String key = zoomBinding ? "Press a key or mouse button" : UnsClient.zoomKey.isUnbound()
@@ -2708,6 +2732,12 @@ public final class UnsScreen extends Screen {
                     ()->UnsClient.STATS.setFlag("petDisplayBar",!bar)));
                 rows.add(actionRow("Position and size","Move or scale the pet display in the HUD editor.","Open HUD editor",false,this::openHudEditor));
             }
+            case 40 -> {
+                boolean names=UnsClient.STATS.flag("storageCustomNames",true),preview=UnsClient.STATS.flag("storageContentPreview",true);
+                rows.add(toggleRow("Custom storage names","Rename backpacks and Ender Chest pages. Names are saved separately for each SkyBlock profile.",names,()->UnsClient.STATS.setFlag("storageCustomNames",!names)));
+                rows.add(toggleRow("Content previews","Show synced items when hovering a page in Storage.",preview,()->UnsClient.STATS.setFlag("storageContentPreview",!preview)));
+                rows.add(noteRow("Rename a page","Open Storage and hover a backpack or Ender Chest page, then press R or click Rename. You can also press R inside an opened backpack or Ender Chest page.","Save keeps the name; Reset or a blank name restores the original. Names also appear in ME Terminal locations. This does not rename items on the server."));
+            }
             case 39 -> {
                 boolean textOnly=UnsClient.STATS.flag("fishingTimerTextOnly",false);
                 rows.add(toggleRow("Text only","Show the fishing timer as colored text without a panel or border.",textOnly,
@@ -2731,6 +2761,9 @@ public final class UnsScreen extends Screen {
                     "The marker follows the server's lock-picking particles."));
             }
             case 37 -> {
+                boolean inventorySearch=UnsClient.STATS.flag("inventoryItemSearch",true);
+                rows.add(toggleRow("Inventory search box","Show a search box below your inventory. Matching item names or lore are highlighted green.",inventorySearch,
+                    ()->UnsClient.STATS.setFlag("inventoryItemSearch",!inventorySearch)));
                 boolean inventoryButton=UnsClient.STATS.flag("itemSearchInventoryButton",true);
                 rows.add(toggleRow("Inventory ME button","Show an ME Terminal button beside the recipe book in your inventory.",inventoryButton,
                     ()->UnsClient.STATS.setFlag("itemSearchInventoryButton",!inventoryButton)));
@@ -3192,13 +3225,14 @@ public final class UnsScreen extends Screen {
             value->UnsClient.STATS.setOption(key,Math.round(value*steps)));
     }
     private void resetConfig(int index) {
+        if(index==104) {UnsClient.STATS.setFlag("vanquisherBackground",true);UnsClient.STATS.setFlag("vanquisherProgressBar",true);UnsClient.STATS.setFlag("vanquisherOnlyCrimson",true);HudStyle.setChoice(index,0);return;}
         if(index==96) {UnsClient.STATS.setOption("rareDropLogPrice",0);HudStyle.setChoice(index,0);return;}
         if(index==97) {UnsClient.STATS.setOption("slayerSessionPrice",0);UnsClient.STATS.setFlag("slayerSessionBackground",true);HudStyle.setChoice(index,0);SlayerSessionSummary.reset();return;}
         if(index==98) {UnsClient.STATS.setFlag("fishingHotspotFill",true);UnsClient.STATS.setFlag("fishingHotspotOutline",true);UnsClient.STATS.setOption("fishingHotspotOpacity",FishingHotspots.DEFAULT_OPACITY);FishingHotspots.clear();return;}
         if(index==99) {UnsClient.STATS.setOption("tooltipScrollStep",12);return;}
         if(index==100) {UnsClient.STATS.setFlag("rescueAgentPath",true);UnsClient.STATS.setFlag("rescueHostagePath",true);UnsClient.STATS.setFlag("rescueChroma",true);UnsClient.STATS.setOption("rescueLookAhead",1);UnsClient.STATS.setOption("rescueVariant",0);UnsClient.STATS.setOption("rescueFaction",0);UnsClient.STATS.setTextOption("rescueSolidColor","3C0000FF");RescueSolver.reset();return;}
         if(index==101) {UnsClient.STATS.setTextOption("profileViewerPlayer","");return;}
-        if(index==102) return; // No extra settings; the module toggle controls this effect.
+        if(index==102) {UnsClient.STATS.setFlag("bookLevelNumbers",true);return;}
         if(index==103) {UnsClient.STATS.setFlag("navigationInstant",true);UnsClient.STATS.setFlag("navigationStartEye",false);UnsClient.STATS.setFlag("navigationMarker",true);UnsClient.STATS.setFlag("navigationDistance",true);UnsClient.STATS.setOption("navigationColor",7);Navigation.stop(false);return;}
         if(index==95) {UnsClient.STATS.setOption("chatWaypointColor",4);UnsClient.STATS.setFlag("chatWaypointLine",true);HudStyle.setChoice(index,0);ChatWaypoints.clear(false);return;}
         if(index==92) {
@@ -3247,7 +3281,9 @@ public final class UnsScreen extends Screen {
             return;
         }
         switch(index) {
-            case 55 -> HeldItemVisuals.resetSettings();
+            case 56 -> {UnsClient.STATS.setOption("customHotbarIconSize",0);UnsClient.STATS.setOption("customHotbarColor",3);UnsClient.STATS.setFlag("customHotbarAnimation",true);UnsClient.STATS.setFlag("customHotbarItemNameBackground",true);UnsClient.STATS.setOption("customHotbarOpacity",70);}
+            case 106 -> {UnsClient.STATS.setOption("itemCollectionSeconds",2);UnsClient.STATS.setOption("itemCollectionRows",3);UnsClient.STATS.setFlag("itemCollectionGains",true);UnsClient.STATS.setFlag("itemCollectionLosses",true);ItemCollectionLog.reset();}
+            case 55 -> Viewmodel.resetSettings();
             case 65 -> setModuleKey(UnsClient.slotSwapKey,InputConstants.UNKNOWN);
             case 64 -> {
                 UnsClient.STATS.resetDianaOptions();
@@ -3272,6 +3308,7 @@ public final class UnsScreen extends Screen {
             }
             case 37 -> {
                 for(var source:ItemSearchData.Source.values()) UnsClient.STATS.setFlag("itemSearch."+source.name(),true);
+                UnsClient.STATS.setFlag("inventoryItemSearch",true);
                 setItemSearchKey(InputConstants.UNKNOWN);
             }
             case 2 -> {
@@ -3389,6 +3426,7 @@ public final class UnsScreen extends Screen {
                 UnsClient.STATS.setOption("completedCommissionSoundType",2);
             }
             case 39 -> UnsClient.STATS.setFlag("fishingTimerTextOnly",false);
+            case 40 -> {UnsClient.STATS.setFlag("storageCustomNames",true);UnsClient.STATS.setFlag("storageContentPreview",true);}
         }
     }
     private void changeAbilityVolume(int direction) {

@@ -41,6 +41,18 @@ final class ForgeSyncPayloadTest {
         check(ForgeSyncPayload.receipt(JsonParser.parseString("{\"ok\":true}").getAsJsonObject(),next)==ForgeSyncPayload.Receipt.UNVERIFIED,"old relay cannot claim verified success");
         check(ForgeSyncPayload.receipt(new JsonObject(),next)==ForgeSyncPayload.Receipt.REJECTED,"malformed receipts rejected");
         check(!next.has("quickForge"),"replacement metadata never retains an absent old perk");
+        var known=JsonParser.parseString("{\"SKILL_MINING\":1000,\"SKILL_FARMING\":2000,\"SKILL_FISHING\":3000}").getAsJsonObject();
+        var refreshed=ForgeSyncPayload.skillExperience(known,Map.of("SKILL_MINING",1500f,"SKILL_HUNTING",99d));
+        check(refreshed.get("SKILL_MINING").getAsDouble()==1500,"fresh observed skill XP replaces the cached total");
+        check(refreshed.get("SKILL_FARMING").getAsDouble()==2000 && refreshed.get("SKILL_FISHING").getAsDouble()==3000,"a partial skill menu cannot erase unvisited skills");
+        check(refreshed.get("SKILL_HUNTING").getAsDouble()==99,"newly observed skills are included");
+        check(known.get("SKILL_MINING").getAsDouble()==1000,"merging skills never mutates the saved or in-flight snapshot");
+        check(ForgeSyncPayload.skillExperience(null,Map.of()).isEmpty(),"unknown skills stay unknown rather than fabricated level zero");
+        var invalid=JsonParser.parseString("{\"BAD_KEY\":12,\"SKILL_MINING\":-1,\"SKILL_COMBAT\":\"oops\"}").getAsJsonObject();
+        check(ForgeSyncPayload.skillExperience(invalid,Map.of("SKILL_FISHING",Double.NaN,"SKILL_ALCHEMY",Double.POSITIVE_INFINITY)).isEmpty(),"invalid cached and non-finite current skill values are omitted");
+        var before=ForgeSyncPayload.create(account,profile,"Apple",oldSlots,JsonParser.parseString("{\"experience\":{\"SKILL_MINING\":1000}}").getAsJsonObject(),1000);
+        var after=ForgeSyncPayload.create(account,profile,"Apple",oldSlots,JsonParser.parseString("{\"experience\":{\"SKILL_MINING\":1500}}").getAsJsonObject(),301000);
+        check(!ForgeSyncPayload.fingerprint(before).equals(ForgeSyncPayload.fingerprint(after)),"skill changes are represented even when all Forge slots are unchanged");
         System.out.println("Forge sync payload: "+checks+" checks passed.");
     }
 }

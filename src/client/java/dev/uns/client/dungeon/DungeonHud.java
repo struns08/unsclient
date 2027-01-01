@@ -92,8 +92,12 @@ public final class DungeonHud {
     public static HudLayout.Bounds previewBounds(int slot,int w,int h) {return measure(slot,w,h,rows(slot,true).size());}
     public static void preview(GuiGraphicsExtractor g,HudLayout.Bounds b,int slot) {draw(g,b,slot,rows(slot,true),true);}
     static void draw(GuiGraphicsExtractor g) {
-        if(Minecraft.getInstance().gui.screen()!=null) return;
+        var screen=Minecraft.getInstance().gui.screen();
+        boolean menu=screen!=null;
+        boolean mapAllowed=screen==null||screen instanceof net.minecraft.client.gui.screens.ChatScreen
+            ||screen instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> && !DungeonMenus.largeLeap(screen);
         for(int i=24;i<=27;i++) {
+            if(menu && (i!=25&&i!=27 || !mapAllowed))continue;
             if(!enabled(i)) continue;
             if((i==25 || i==27) && (!active() || finished && !on("dungeonMap.showScoreMap"))) continue;
             if(i==25 && (!DungeonMap.available() || isInBoss() && on("hideInBoss"))) continue;

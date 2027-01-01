@@ -44,6 +44,8 @@ public final class UnsClient implements ClientModInitializer {
         CraftHelper.init();
         ItemSearchChests.init();
         InventoryTerminalButton.init();
+        InventorySearch.init();
+        StorageRenamer.init();
         TreasureChestSolver.init();
         MetalDetectorSolver.init();
         MiningAreaOverlays.init();
@@ -56,6 +58,7 @@ public final class UnsClient implements ClientModInitializer {
         FishingHotspots.init();
         RescueSolver.init();
         Navigation.init();
+        VanquisherTracker.init();
         PlayerProfileViewer.init();
         ClientTickEvents.END_CLIENT_TICK.register(LoadingTroll::tick);
         LtrClient.init();
@@ -150,12 +153,16 @@ public final class UnsClient implements ClientModInitializer {
             dispatcher.register(root.then(slayers).then(update).then(version).then(larp).then(items).then(itemSearch).then(ignore));
         });
         ClientPlayConnectionEvents.JOIN.register((handler,sender,client)->{
+            AutoJoinSkyblock.connected();
+            ItemCollectionLog.reset();
             QuickFish.reset(client);
             ForgeAlerts.connectionChanged();
             joinCheckPending=true;
             disconnectedAt=0;
         });
         ClientPlayConnectionEvents.DISCONNECT.register((handler,client)->{
+            AutoJoinSkyblock.reset();
+            ItemCollectionLog.reset();
             ProfitTracker.reset();
             Diana.reset(true);
             DianaTracker.disconnect();
@@ -211,12 +218,13 @@ public final class UnsClient implements ClientModInitializer {
                 if(client.player!=null && SkyblockContext.onSkyblock(client)) client.gui.setScreen(new ItemSearchScreen(null));
             }
             STATS.tick(client);
+            AutoJoinSkyblock.tick(client);
+            ItemCollectionLog.tick(client);
             DungeonTools.tick();
             ItemSearchChests.tick(client);
             PartyAssist.tick(client);
             SkillTracker.tick();
             VisualFeatures.tick(client);
-            HeldItemVisuals.tick();
             MouseLock.tick(client);
             AbilityCooldownHud.tick(client);
             EventAlerts.tick(client);
@@ -245,6 +253,7 @@ public final class UnsClient implements ClientModInitializer {
                 if(!overlay) SupercraftSackGrab.chat(message.getString());
                 if(!overlay) SecretStuff.chat(message.getString());
                 if(!overlay) SlayerSessionSummary.chat(message.getString());
+                if(!overlay) VanquisherTracker.chat(message.getString());
                 if(!overlay) RescueSolver.chat(message.getString());
                 if(!overlay) SackNotifications.chat(message);
                 if(!overlay) AbilityCooldownHud.chat(message.getString());
@@ -316,6 +325,10 @@ public final class UnsClient implements ClientModInitializer {
             Identifier.fromNamespaceAndPath("uns","foraging_tracker"),ForagingTracker::render);
         net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
             Identifier.fromNamespaceAndPath("uns","slayer_session"),SlayerSessionSummary::render);
+        net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
+            Identifier.fromNamespaceAndPath("uns","vanquisher_tracker"),VanquisherTracker::render);
+        net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
+            Identifier.fromNamespaceAndPath("uns","item_collection_log"),ItemCollectionLog::render);
         net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
             Identifier.fromNamespaceAndPath("uns","quick_fish"),QuickFish::render);
         net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(

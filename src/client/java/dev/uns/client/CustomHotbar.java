@@ -45,10 +45,12 @@ public final class CustomHotbar {
         int screenWidth = g.guiWidth();
         int center = screenWidth / 2 - 80 + Math.round(selection(System.nanoTime()) * 20);
         int x = Math.clamp(center - width / 2, 5, Math.max(5, screenWidth - width - 5));
-        float alpha = (color >>> 24) / 255f;
-        int edge = VisualFeatures.color(UnsClient.STATS.option("customHotbarColor", 3, VisualFeatures.PALETTE.length));
-        g.fill(x - 4, y - 3, x + width + 4, y + 11, CustomChat.alphaColor(0xe51a2430, alpha));
-        g.outline(x - 4, y - 3, width + 8, 14, CustomChat.alphaColor(edge, alpha * .65f));
+        if (UnsClient.STATS.flag("customHotbarItemNameBackground", true)) {
+            float alpha = (color >>> 24) / 255f * backgroundOpacity() / 100f;
+            int edge = VisualFeatures.color(UnsClient.STATS.option("customHotbarColor", 3, VisualFeatures.PALETTE.length));
+            g.fill(x - 4, y - 3, x + width + 4, y + 11, CustomChat.alphaColor(0xff1a2430, alpha));
+            g.outline(x - 4, y - 3, width + 8, 14, CustomChat.alphaColor(edge, alpha * .65f));
+        }
         g.text(font, label, x, y, color, false);
     }
     private static float selection(long now) {
@@ -56,10 +58,8 @@ public final class CustomHotbar {
         float t=Math.clamp((now-changed)/150_000_000f,0,1);
         return from+(target-from)*(1-(1-t)*(1-t)*(1-t));
     }
-    private static int background() {
-        int opacity=Math.clamp(UnsClient.STATS.option("customHotbarOpacity",70,101),20,100);
-        return (Math.round(opacity*2.55f)<<24)|0x302d3e;
-    }
+    static int backgroundOpacity() {return Math.clamp(UnsClient.STATS.option("customHotbarOpacity",70,101),20,100);}
+    private static int background() {return (Math.round(backgroundOpacity()*2.55f)<<24)|0x302d3e;}
     private static final class Art {
         private final DashboardTexture texture;
         private final int width,height;

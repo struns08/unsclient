@@ -22,6 +22,7 @@ final class DungeonRun {
     static final Map<String,Long> splits=new LinkedHashMap<>();
     private static boolean gate;
     private static int chatDeaths;
+    private static final DungeonRunSignals SIGNALS=new DungeonRunSignals();
     private static final Pattern PUZZLES=Pattern.compile("Puzzles: *[(]([5-9])[)]");
     private static final Set<Integer> sent=new HashSet<>();
     private static final Pattern TERMINAL=Pattern.compile("(\\w+) (?:activated a (terminal|lever)|completed a (device))! \\((\\d)/(\\d)\\)");
@@ -48,6 +49,7 @@ final class DungeonRun {
         started=bloodOpen=move=freeze=bossAt=0;
         score=phase=-1;encounter="";
         splits.clear();sent.clear();completed.clear();
+        SIGNALS.reset();
         // Instance creation is a cross-world cooldown and survives a transfer to the hub.
     }
     static long now() {return System.currentTimeMillis();}
@@ -71,6 +73,7 @@ final class DungeonRun {
         var list=tab(mc);
         if(started!=0) stats.seconds=Math.max(0,(int)((now()-started)/1000));
         stats.read(lines,list);
+        var signals=SIGNALS.update(API.getInBoss(),API.getCompleted(),boss);
         if(on("possibleTrinity") && !sent.contains(-2) && list.stream().anyMatch(line->PUZZLES.matcher(line).find())) {
             sent.add(-2);title("Possible Trinity");
             if(on("trinityParty")) party("Five puzzles · possible Trinity room!");
@@ -78,8 +81,8 @@ final class DungeonRun {
         if(started==0 && (API.getStarted() || stats.seconds>0)) started=now()-stats.seconds*1000L;
         if(started==0) return;
         if(API.getBloodOpened() && bloodOpen==0) open();
-        if(API.getInBoss() && !boss) enterBoss();
-        if(API.getCompleted()) finish();
+        if(signals.enterBoss()) enterBoss();
+        if(signals.complete()) finish();
         stats.paul=MayorPerks.INSTANCE.getEZPZ().getActive();
         stats.boss=boss;
         score=stats.score(floor);
@@ -169,7 +172,7 @@ final class DungeonRun {
             if(s.endsWith("Oh? You found my Guardians' one weakness?")) freeze=5700;
         }
         if(floor7()) terminal(s);
-        if(s.startsWith("☠ Defeated") || s.startsWith("☠ You were defeated") || s.startsWith("EXTRA STATS")) finish();
+        if(DungeonRunSignals.finishMessage(s)) finish();
         if(on("architectNotifier") && player!=null && (s.startsWith("PUZZLE FAIL!") ||
             s.startsWith("[STATUE] Oruo the Omniscient:") && s.contains("chose the wrong"))) {
             title("Puzzle failed!");

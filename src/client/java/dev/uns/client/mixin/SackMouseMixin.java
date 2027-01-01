@@ -42,6 +42,9 @@ abstract class SackMouseMixin {
         }
         var mouse=(MouseHandler)(Object)this;
         var event=new MouseButtonEvent(mouse.getScaledXPos(client.getWindow()),mouse.getScaledYPos(client.getWindow()),button);
-        if(SackValueHud.mouseButton(client.gui.screen(),event,action)) ci.cancel();
+        if(dev.uns.client.StorageRenamer.mouseButton(client.gui.screen(),event,action)
+            || dev.uns.client.InventorySearch.mouseButton(client.gui.screen(),event,action)
+            || SackValueHud.mouseButton(client.gui.screen(),event,action)
+            || dev.uns.client.dungeon.DungeonMenus.mouseButton(client.gui.screen(),event,action)) ci.cancel();
     }
 }

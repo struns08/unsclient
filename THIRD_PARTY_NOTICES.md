@@ -34,9 +34,11 @@ mode that does not issue commands or disconnect, and a WSS-only token transport.
 
 The Etherwarp landing overlay and full-block raycast in `EtherwarpOverlay.java`
 and `EtherwarpRaycastContext.java` additionally derive from the same GPL-3.0
-NoFrills snapshot named below. Viewmodels uses the restored UNS implementation;
-the earlier NoFrills Viewmodel adaptation and command-alias module have been
-removed. Command Keybinds is an UNS key-to-command implementation. Mouse Lock
+NoFrills snapshot named below. `Viewmodel.java` and the `Viewmodel*` mixins
+adapt that snapshot's complete Viewmodel settings and renderer/swing/equip behavior.
+Minecraft 26.3 splits the original renderer across rendering and hand-state classes;
+the full-swing restart threshold now uses the local player's `SwingState`.
+Command Keybinds is an UNS key-to-command implementation. Mouse Lock
 follows NoFrills' key-toggle/Garden/reset behavior
 using UNS's existing mouse and keybinding hooks. Confirm Disconnect is UNS code
 for manual pause-menu disconnects, distinct from NoFrills' network Disconnect Fix.
@@ -116,6 +118,11 @@ The room data, Water Board solutions, Goldor markers and optional recolored
 dungeon resource pack come from the same source. The implementation in
 `dev.uns.client.dungeon` and `DungeonTerminals.java` uses Uns configuration,
 client events and rendering.
+
+The large Spirit Leap replacement in `DungeonMenus.java` and the alive-tab-order
+map decoration association in `DungeonMap.java` also adapt the same snapshot's
+`LeapOverlay.java` and `DungeonMap.java`. The original server container remains
+open while Uns renders the map and teammate buttons.
 
 Many room fingerprints and secret waypoints are derived from
 [DungeonRoomsMod](https://github.com/Quantizr/DungeonRoomsMod), copyright

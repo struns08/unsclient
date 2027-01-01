@@ -26,6 +26,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(AbstractContainerScreen.class)
 abstract class ContainerScreenMixin {
     @Shadow protected Slot hoveredSlot;
+    @Inject(method="extractRenderState",at=@At("HEAD"),cancellable=true)
+    private void uns$largeLeap(GuiGraphicsExtractor g,int x,int y,float delta,CallbackInfo ci) {
+        if(DungeonMenus.replaceLeapRender((AbstractContainerScreen<?>)(Object)this,g,x,y))ci.cancel();
+    }
+    @ModifyArg(method="extractLabels",at=@At(value="INVOKE",target="Lnet/minecraft/client/gui/GuiGraphicsExtractor;text(Lnet/minecraft/client/gui/Font;Lnet/minecraft/network/chat/Component;IIIZ)V",ordinal=0),index=1)
+    private net.minecraft.network.chat.Component uns$storageName(net.minecraft.network.chat.Component original) {
+        return dev.uns.client.StorageRenamer.title((AbstractContainerScreen<?>)(Object)this,original);
+    }
     @Inject(method="extractContents",at=@At("HEAD"))
     private void uns$update(GuiGraphicsExtractor g,int x,int y,float delta,CallbackInfo ci) {
         ExperimentSolver.update((AbstractContainerScreen<?>)(Object)this);
@@ -41,6 +49,7 @@ abstract class ContainerScreenMixin {
         DungeonTerminals.draw(g,(AbstractContainerScreen<?>)(Object)this,slot);
         HotmHelper.drawSlot(g,(AbstractContainerScreen<?>)(Object)this,slot);
         dev.uns.client.kuudra.KuudraRuntime.drawSlot((AbstractContainerScreen<?>)(Object)this,slot,g);
+        dev.uns.client.InventorySearch.drawSlot(g,(AbstractContainerScreen<?>)(Object)this,slot);
     }
     @Inject(method="extractTooltip",at=@At("TAIL"))
     private void uns$storagePreview(GuiGraphicsExtractor g,int x,int y,CallbackInfo ci) {

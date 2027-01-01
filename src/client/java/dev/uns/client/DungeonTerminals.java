@@ -13,6 +13,8 @@ import net.minecraft.world.item.Items;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -26,6 +28,10 @@ public final class DungeonTerminals {
     private static AbstractContainerScreen<?> activeScreen;
     private static int next;
     private static boolean filter;
+    private static AbstractContainerScreen<?> startsScreen;
+    private static String startsTitle="";
+    private static final Set<Integer> clickedStarts=new HashSet<>();
+    private static boolean startsTerminal;
     private record Hint(int color, String clicks) {}
 
     public static void update(AbstractContainerScreen<?> screen) {
@@ -33,9 +39,11 @@ public final class DungeonTerminals {
         activeScreen = null;
         next=-1;
         filter=false;
+        startsTerminal=false;
         if (!dev.uns.client.dungeon.DungeonManager.active() || !DungeonTools.group(71)
             || !(screen.getMenu() instanceof ChestMenu menu)) return;
         String title = screen.getTitle().getString().replaceAll("§.","").strip();
+        if(startsScreen!=screen||!startsTitle.equals(title)) {clickedStarts.clear();startsScreen=screen;startsTitle=title;}
         int slots = menu.getRowCount() * 9;
         if (title.equals("Click in order!")) {
             if(!DungeonTools.on("terminals.solveOrder")) return;
@@ -57,6 +65,7 @@ public final class DungeonTerminals {
             var color = COLOR.matcher(title);
             boolean lights = title.equals("Correct all the panes!");
             String letter = prefix.matches() ? prefix.group(1).toUpperCase(Locale.ROOT) : "";
+            startsTerminal=!letter.isEmpty();
             String dye = color.matches() ? color.group(1).toLowerCase(Locale.ROOT).replace(' ', '_') : "";
             if (!lights && letter.isEmpty() && dye.isEmpty()) return;
             if(!DungeonTools.on("terminals."+(lights?"solvePanes":letter.isEmpty()?"solveColor":"solveStartsWith"))) return;
@@ -64,12 +73,13 @@ public final class DungeonTerminals {
             filter=!lights;
             for (int i = 0; i < slots; i++) {
                 ItemStack item = menu.getSlot(i).getItem();
-                if (item.isEmpty() || item.hasFoil()) continue;
+                if (item.isEmpty() || letter.isEmpty()&&item.hasFoil()) continue;
                 String id = BuiltInRegistries.ITEM.getKey(item.getItem()).getPath();
                 boolean matches = lights ? item.is(Items.STAINED_GLASS_PANE.red())
-                    : !letter.isEmpty() ? item.getHoverName().getString().replaceAll("§.","").toUpperCase(Locale.ROOT).startsWith(letter)
+                    : !letter.isEmpty() ? TerminalSelectionRules.startsWith(item.getHoverName().getString(),letter,item.hasFoil(),
+                        item.is(Items.WRITTEN_BOOK)||item.is(Items.ENCHANTED_BOOK)||item.is(Items.ENCHANTED_GOLDEN_APPLE),clickedStarts.contains(i))
                     : matchesDye(id, dye);
-                if (matches) hints.put(i, new Hint(0x8855ff66, ""));
+                if (matches) hints.put(i, new Hint(lights?0x88ff4444:0x8855ff66, ""));
             }
         }
         activeScreen = screen;
@@ -125,17 +135,21 @@ public final class DungeonTerminals {
     }
 
     private static boolean handles(AbstractContainerScreen<?> screen,Slot slot) {
-        return slot!=null && screen==activeScreen && !hints.isEmpty() && slot.index>=0
+        return slot!=null && screen==activeScreen && slot.index>=0
             && screen.getMenu() instanceof ChestMenu m && slot.index<m.getRowCount()*9 && slot==m.getSlot(slot.index);
     }
     public static boolean hide(AbstractContainerScreen<?> screen,Slot slot) {
         return filter && handles(screen,slot) && DungeonTools.on("terminals.hideWrong") && !hints.containsKey(slot.index);
     }
     public static boolean block(AbstractContainerScreen<?> screen,Slot slot,int button) {
-        if(!handles(screen,slot) || !DungeonTools.on("terminals.blockIncorrectClicks")) return false;
+        if(!handles(screen,slot)) return false;
         update(screen);
         if(!handles(screen,slot)) return false;
         var hint=hints.get(slot.index);
+        // Written books already glow before selection; remember actual clicks instead
+        // of confusing their native glint with a server completion marker.
+        if(startsTerminal && hint!=null && (button==0||button==1))clickedStarts.add(slot.index);
+        if(!DungeonTools.on("terminals.blockIncorrectClicks"))return false;
         if(hint==null || next>=0 && slot.index!=next) return true;
         return !hint.clicks.isEmpty() && button!=(hint.clicks.startsWith("-")?1:0);
     }

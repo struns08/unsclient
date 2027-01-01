@@ -12,7 +12,7 @@ import java.util.Arrays;
 /** Drag previews in the same GUI coordinate space used by the live HUD. */
 final class HudEditorScreen extends Screen {
     private static final float BAR_W=860,BAR_H=76;
-    private static final String[] NAMES={"Commissions","Powder","Minimap","Health bar","Mana bar","Ability cooldowns","Notification cards","Slayer HUD","Slayer boss health","Sack Value","Drill fuel","Fishing timer","Pet Display","Custom Profit Tracker","Quick Fish","Crafting Helper","Event notifications","Forge Timer","Vitality bar","Speed bar","Defence bar","","Diana Profit Tracker","Mythological Creature Tracker","Dungeon Run","Dungeon Map","Goldor Terminals","Dungeon Info","Metal Detector","Fresh Tools","Kuudra Health","Foraging Session Tracker","Slayer Session Summary"};
+    private static final String[] NAMES={"Commissions","Powder","Minimap","Health bar","Mana bar","Ability cooldowns","Notification cards","Slayer HUD","Slayer boss health","Sack Value","Drill fuel","Fishing timer","Pet Display","Custom Profit Tracker","Quick Fish","Crafting Helper","Event notifications","Forge Timer","Vitality bar","Speed bar","Defence bar","","Diana Profit Tracker","Mythological Creature Tracker","Dungeon Run","Dungeon Map","Goldor Terminals","Dungeon Info","Metal Detector","Fresh Tools","Kuudra Health","Foraging Session Tracker","Slayer Session Summary","Vanquisher Tracker","Item Collection Log"};
     static int slotCount() {return NAMES.length;}
     private static final int SACK=9;
     private static final String[] TABS={"Game HUD","Inventory HUD"};
@@ -38,6 +38,8 @@ final class HudEditorScreen extends Screen {
 
     private static int handleSize(int i) { return i>=3?6:12; }
     private HudLayout.Bounds boundsFor(int i) {
+        if(i==34) return ItemCollectionLog.bounds(width,height);
+        if(i==33) return VanquisherTracker.bounds(width,height);
         if(i==32) return SlayerSessionSummary.bounds(width,height);
         if(i==31) return ForagingTracker.bounds(width,height);
         if(i==29 || i==30) return KuudraTools.bounds(i,width,height);
@@ -88,6 +90,8 @@ final class HudEditorScreen extends Screen {
             if(b==null) continue;
             boolean active=hovered==i,pick=selected==i;
             if(i==5) AbilityCooldownHud.renderPreview(g,b);
+            else if(i==34) ItemCollectionLog.renderPreview(g,b);
+            else if(i==33) VanquisherTracker.renderPreview(g,b);
             else if(i==32) SlayerSessionSummary.preview(g,b);
             else if(i==31) ForagingTracker.renderPreview(g,b);
             else if(i==6) DropAlerts.renderPreview(g,b);
@@ -162,6 +166,8 @@ final class HudEditorScreen extends Screen {
             case 29,30 -> KuudraTools.hudEnabled(index);
             case 31 -> ForagingTracker.enabled();
             case 32 -> SlayerSessionSummary.enabled();
+            case 33 -> VanquisherTracker.enabled();
+            case 34 -> ItemCollectionLog.enabled();
             default -> false;
         };
     }

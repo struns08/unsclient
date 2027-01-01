@@ -50,7 +50,7 @@ public final class DungeonTools {
         new Option(66,"numberCheckmarks",false,"Number markers","Show secret counts instead of checkmarks."),
         new Option(66,"whiteCheckBlood",true,"Watcher check","White check once the Watcher has finished spawning enemies."),
         new Option(DOORS,"greenKey",true,"Green with a key","Highlight doors you can unlock in green."),
-        new Option(66,"useVanillaOwnHead",false,"Own arrow","Replace your head with a rotating green arrow."),
+        new Option(66,"useVanillaOwnHead",false,"Own arrow","Replace your head with a bright rotating arrow with contrasting borders."),
         new Option(66,"headBorder",true,"Player borders","Frame player heads on the map."),
         new Option(66,"spiritLeapNames",true,"Spirit Leap names","Show player names when holding a leap."),
         new Option(66,"showPlayerNames",false,"Player names","Always display teammate names."),
@@ -182,6 +182,9 @@ public final class DungeonTools {
         new Option(72,"tabLevels",true,"Tab class colors","Color dungeon class levels in the tab list."),
         new Option(72,"leapOverlay.enableLeapOverlay",true,"Spirit Leap","Show teammate class, health and status in the leap menu."),
         new Option(72,"leapOverlay.showMap",true,"Leap map","Display the map when choosing a teammate."),
+        new Option(72,"leapOverlay.largeMap",true,"Large Spirit Leap map","Replace the inventory grid with a large map and clickable teammate cards."),
+        new Option(72,"leapOverlay.clickMap",true,"Clickable leap map","Click an identified teammate on the map to Spirit Leap to them."),
+        new Option(72,"leapOverlay.healthPanel",true,"Leap health panel","Show teammate health centered above the Spirit Leap menu."),
         new Option(72,"leapOverlay.leapKeybinds",true,"Leap keybinds","Use keys 1–4 to choose a teammate."),
         new Option(72,"leapOverlay.enableLeapMessage",false,"Leap message","Announce the destination in party chat."),
         new Option(72,"lowHealth",false,"Low teammate health","Sound an alert when a teammate needs healing."),
@@ -245,6 +248,10 @@ public final class DungeonTools {
         return value.isEmpty()?fallback:value;
     }
     public static List<String> board(Minecraft mc) {return SkyblockContext.scoreboardLines(mc);}
+    public static void leapPanel(net.minecraft.client.gui.GuiGraphicsExtractor g,int x,int y,int w,int h) {
+        HudStyle.use(72);HudStyle.graphicsFrame(g,x,y,w,h);
+    }
+    public static net.minecraft.network.chat.Component leapText(String value) {return HudFont.text(value);}
     public static List<String> tab(Minecraft mc) {return SkyblockContext.tabLines(mc);}
     public static int color(String path,int fallback) {
         return VisualFeatures.color(number(path,fallback,VisualFeatures.PALETTE.length));
@@ -253,7 +260,7 @@ public final class DungeonTools {
         for(var option:OPTIONS) if(option.group()==index) UnsClient.STATS.setFlag(option.key(),option.initial());
         String extra=switch(index) {
             case 59 -> "cryptsThreshold message270 message300 cryptMessage";
-            case 66 -> "mapSize roomLabels preview mapBackground mapBackgroundAlpha borderStyle borderColor borderSpeed borderWidth trapColor headSize headBorderColor checkStyle markScale";
+            case 66 -> "mapSize roomLabels preview mapBackground mapBackgroundAlpha borderStyle borderColor borderSpeed borderWidth trapColor headSize ownArrowSize headBorderColor checkStyle markScale";
             case 67 -> "markerName markerIndex markerCoords waypointStyle chime pitch clicked.chest clicked.trapped clicked.locked clicked.wither clicked.lever";
             case 69 -> "starColor felColor";
             case INFO -> "infoPosition infoBackground infoBackgroundAlpha";
@@ -275,7 +282,7 @@ public final class DungeonTools {
     public static String id(net.minecraft.world.item.ItemStack stack) {return Diana.itemId(stack);}
     static void tick() {
         var mc=Minecraft.getInstance();
-        DungeonManager.tick(mc,enabled() && mc.player!=null && SkyblockContext.onSkyblock(mc));
+        DungeonManager.tick(mc,enabled(),mc.player!=null && SkyblockContext.onSkyblock(mc));
     }
     private DungeonTools() {}
 }

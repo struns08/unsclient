@@ -41,7 +41,7 @@ public final class HudLayout {
             if(index==31) return new Bounds(MARGIN,Math.max(MARGIN,(screenH-h)/2),w,h);
             if(index==32) return new Bounds(Math.max(MARGIN,screenW-w-MARGIN),Math.max(MARGIN,(screenH-h)/2),w,h);
             if(index==29 || index==30) return new Bounds((screenW-w)/2,Math.min(MARGIN+travelY,MARGIN+(index==29?72:108)),w,h);
-            if(index==24) return new Bounds(screenW-w-MARGIN,MARGIN,w,h);
+            if(index==24 || index==34) return new Bounds(screenW-w-MARGIN,MARGIN,w,h);
             if(index==25) return new Bounds(MARGIN,MARGIN,w,h);
             if(index==27) return new Bounds(MARGIN,Math.min(MARGIN+travelY,Math.min(144,Math.round(screenH*.40f))+MARGIN+5),w,h);
             if(index==26) return new Bounds(MARGIN,Math.min(MARGIN+travelY,Math.round(screenH*.42f)+MARGIN),w,h);

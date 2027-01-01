@@ -66,7 +66,7 @@ final class ForgeRelaySync {
         if(!enabled()){statusText="Pair a phone first to enable Forge App sync.";revision++;return 1;}
         if(snapshot==null && !observed || !client.player.getUUID().equals(account) || !java.util.Objects.equals(profile,ProfileAPI.INSTANCE.getProfileUuid())){statusText="Open the Forge once on this profile, then try Force sync.";revision++;return 1;}
         forceRequested=true;scanAt=retryAt=0;
-        statusText=busy?"Fresh sync queued after the current upload.":"Collecting current Forge, materials and HotM data...";revision++;return 1;
+        statusText=busy?"Fresh sync queued after the current upload.":"Collecting current Forge, skills, materials and HotM data...";revision++;return 1;
     }
     static void unpairDevice(String id){
         var client=Minecraft.getInstance();if(client.player==null || actionBusy)return;
@@ -139,11 +139,14 @@ final class ForgeRelaySync {
         });
         var owned=new JsonObject();counts.forEach(owned::addProperty);result.add("owned",owned);
         var names=new JsonArray();sources.forEach(names::add);result.add("sources",names);result.addProperty("materialsSyncedAt",now);
-        var experience=new JsonObject();
+        var experience=new java.util.TreeMap<String,Number>();
         tech.thatgravyboat.skyblockapi.api.profile.skillxp.SkillExpAPI.INSTANCE.getSkills().forEach((skill,xp)->{
-            if(xp!=null && Float.isFinite(xp) && xp>=0)experience.addProperty("SKILL_"+skill.name(),xp);
-        });result.add("experience",experience);
+            if(xp!=null && Float.isFinite(xp) && xp>=0)experience.put("SKILL_"+skill.name(),xp);
+        });
+        // A partial menu/initial profile sync must not erase other previously observed skills.
+        result.add("experience",ForgeSyncPayload.skillExperience(snapshot==null?null:snapshot.getAsJsonObject("experience"),experience));
         if(ProfileAPI.INSTANCE.isLoaded())result.addProperty("skyblockXP",ProfileAPI.INSTANCE.getSbLevel()*100d+ProfileAPI.INSTANCE.getSbLevelProgress());
+        else if(snapshot!=null && snapshot.has("skyblockXP"))result.add("skyblockXP",snapshot.get("skyblockXP").deepCopy());
         var loadout=tech.thatgravyboat.skyblockapi.api.data.stored.HotmStorage.INSTANCE.getCurrentLoadout();
         var quick=ForgeSyncPayload.quickPerk(tech.thatgravyboat.skyblockapi.api.profile.hotm.HotmAPI.INSTANCE.getPerks());
         result.add("quickForge",quick==null?ForgeSyncPayload.quickForge(-1,false,false,loadout==null?0:loadout.getIndex())
@@ -161,7 +164,9 @@ final class ForgeRelaySync {
                 hotmMenuOpen=title.equals("Heart of the Mountain") || title.startsWith("Heart of the Mountain ");
             }
         }
-        closeSync.update(forgeMenuOpen || hotmMenuOpen,now);
+        // Includes Skills, storage, inventory and client settings. Moving between submenus
+        // is still one visit; only returning to the game begins the five-second countdown.
+        closeSync.update(screen!=null,now);
         if(forgeMenuOpen && world==client.level && account!=null && client.player!=null && account.equals(client.player.getUUID()))observed=true;
         if(now<scanAt && !((closeSync.due(now) || forceRequested) && !busy))return;scanAt=now+1000;
         if(client.player==null || !SkyblockContext.onSkyblock(client)){if(account!=null)reset();return;}
@@ -183,10 +188,12 @@ final class ForgeRelaySync {
         if(!UnsClient.STATS.flag(enabledKey(owner),false)){closeSync.clear();forceRequested=false;return;}
         var preset=LtrBundledAccounts.forPlayer(client.player.getGameProfile().name());if(preset==null)return;
         if(forgeMenuOpen)observed=true;
+        if(!observed && snapshot==null && ForgeAlerts.hasSyncedData())observed=true;
         if(!observed && snapshot==null)return; // Never manufacture an empty Forge when no Forge data is known.
         if(busy)return;
-        boolean forced=closeSync.due(now) || forceRequested;
-        if(!forced && now<retryAt)return;
+        boolean periodic=lastUpload>0 && now-lastUpload>=UPLOAD_INTERVAL;
+        boolean forced=closeSync.due(now) || forceRequested || periodic;
+        if(!forceRequested && now<retryAt)return;
         var slots=new JsonArray();
         if(!observed)slots=snapshot.getAsJsonArray("slots").deepCopy();
         else for(var entry:ForgeAPI.INSTANCE.getForgeSlots().entrySet().stream().sorted(java.util.Map.Entry.comparingByKey()).toList()){
@@ -195,24 +202,25 @@ final class ForgeRelaySync {
             try{
                 String wrapped=(String)entry.getValue().getClass().getMethod("getSkyBlockId-EnzYQXU").invoke(entry.getValue());
                 id=(String)tech.thatgravyboat.skyblockapi.api.remote.api.SkyBlockId.class.getMethod("getSkyblockId-impl",String.class).invoke(null,wrapped);
-            }catch(ReflectiveOperationException failure){statusText="Cannot read current Forge slots. No upload was sent.";revision++;retryAt=now+30000;forceRequested=false;closeSync.submitted();return;}
+            }catch(ReflectiveOperationException failure){statusText="Cannot read current Forge slots. No upload was sent.";revision++;retryAt=now+30000;forceRequested=false;closeSync.submitted(now);return;}
             var slot=new JsonObject();slot.addProperty("slot",entry.getKey());slot.addProperty("itemId",id);
             slot.addProperty("name",stack.isEmpty()?id.replace('_',' '):stack.getHoverName().getString().replaceAll("§.",""));
             slot.addProperty("finishAt",entry.getValue().getExpiryTime().toEpochMilliseconds());slots.add(slot);
         }
-        if(metadata==null)metadata=collectMetadata(client,now);
+        boolean metadataFresh=metadata==null;
+        if(metadataFresh)metadata=collectMetadata(client,now);
         var wire=ForgeSyncPayload.create(owner,current,ProfileAPI.INSTANCE.getProfileName(),slots,metadata,now);
         String fingerprint=ForgeSyncPayload.fingerprint(wire);
         if(!fingerprint.equals(candidate)){candidate=fingerprint;stableAt=now;if(!forced)return;}
         if(!forced && now-stableAt<2500)return;
         if(!forced && fingerprint.equals(sent) && now-lastUpload<UPLOAD_INTERVAL)return;
         // Every actual upload reads current metadata and slots, rather than relabelling a cached payload as fresh.
-        metadata=collectMetadata(client,now);
+        if(!metadataFresh)metadata=collectMetadata(client,now);
         snapshot=ForgeSyncPayload.create(owner,current,ProfileAPI.INSTANCE.getProfileName(),slots,metadata,now);
         fingerprint=ForgeSyncPayload.fingerprint(snapshot);candidate=fingerprint;
         UnsClient.STATS.setTextOption("forgeRelaySnapshot."+owner+"."+current,snapshot.toString());UnsClient.STATS.save();
-        closeSync.submitted();forceRequested=false;
-        statusText="Uploading current Forge, materials and HotM data...";revision++;
+        closeSync.submitted(now);forceRequested=false;
+        statusText="Uploading current Forge, skills, materials and HotM data...";revision++;
         publish(client,preset,snapshot.toString(),fingerprint,owner,current);
     }
     private static void publish(Minecraft client,LtrBundledAccounts.Account preset,String payload,String uploaded,UUID uploadingAccount,UUID uploadingProfile){

@@ -32,10 +32,12 @@ final class StatusUpdates {
     @Subscription
     private void sacks(tech.thatgravyboat.skyblockapi.api.events.hypixel.SacksChangeEvent event) {
         ProfitTracker.sacks(event);
+        ItemCollectionLog.sacks(event);
         DianaTracker.sacks(event);
     }
     @Subscription
     private void petWidget(TabWidgetChangeEvent event) {
         PetDisplay.widgetUpdate(event);
+        VanquisherTracker.widgetUpdate(event);
     }
 }

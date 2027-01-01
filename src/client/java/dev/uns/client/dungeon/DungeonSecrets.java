@@ -29,7 +29,7 @@ final class DungeonSecrets {
     }
     static Room current;
     private static BlockPos tile,lastClicked;
-    private static long lastChime,lastShare,lastClick;
+    private static long lastChime,lastShare,lastClick,roomChangedAt;
     private static int observed=-1,sharedCount;
     private static final Map<BlockPos,String> interactions=new LinkedHashMap<>();
     private static String raceKey="";
@@ -45,7 +45,7 @@ final class DungeonSecrets {
         if(current==room) return;
         for(var puzzle:DungeonPuzzle.ALL) puzzle.reset();
         if(room!=null) RoomCommands.read(room);
-        current=room;observed=-1;sharedCount=0;lastClicked=null;
+        current=room;observed=-1;sharedCount=0;lastClicked=null;roomChangedAt=System.nanoTime()/1_000_000L;
     }
     static void remember(Room room) {
         for(var local:room.template.tiles()) matched.put(RoomIndex.tile(room.relativeToActual(local)),room);
@@ -99,7 +99,9 @@ final class DungeonSecrets {
         var m=COUNT.matcher(line);
         if(!m.find()) return;
         int found=Integer.parseInt(m.group(1)),total=Integer.parseInt(m.group(2));
-        if(found>total || total==0) return;
+        var player=Minecraft.getInstance().player;
+        boolean inRoom=player!=null && matched.get(RoomIndex.tile(player.blockPosition()))==current;
+        if(!SecretCountRules.accept(found,total,current.count,System.nanoTime()/1_000_000L-roomChangedAt,inRoom))return;
         if((observed>=0 && found>observed) || observed<0 && found>0 && lastClicked!=null) {
             var now=System.currentTimeMillis();
             var point=lastClicked!=null && now-lastClick<2500?Vec3.atCenterOf(lastClicked):Minecraft.getInstance().player.position();

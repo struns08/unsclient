@@ -18,6 +18,19 @@ final class ForgeSyncPayload {
     static String fingerprint(JsonObject value){
         var content=value.deepCopy();content.remove("syncedAt");content.remove("materialsSyncedAt");return content.toString();
     }
+    static JsonObject skillExperience(JsonObject previous,Map<String,? extends Number> current){
+        var skills=new JsonObject();
+        if(previous!=null)for(var entry:previous.entrySet())try{
+            double value=entry.getValue().getAsDouble();
+            if(entry.getKey().matches("SKILL_[A-Z_]{1,30}") && Double.isFinite(value) && value>=0 && value<=9_000_000_000_000d)
+                skills.addProperty(entry.getKey(),value);
+        }catch(RuntimeException ignored){}
+        current.forEach((skill,xp)->{
+            if(xp!=null && skill.matches("SKILL_[A-Z_]{1,30}") && Double.isFinite(xp.doubleValue()) && xp.doubleValue()>=0 && xp.doubleValue()<=9_000_000_000_000d)
+                skills.addProperty(skill,xp.doubleValue());
+        });
+        return skills;
+    }
     static String perkKey(String name){return name.replaceAll("§.","").replaceAll("[^A-Za-z0-9]","").toLowerCase(Locale.ROOT);}
     static <T> T quickPerk(Map<String,T> perks){
         return perks.entrySet().stream().filter(e->perkKey(e.getKey()).equals("quickforge")).map(Map.Entry::getValue).findFirst().orElse(null);

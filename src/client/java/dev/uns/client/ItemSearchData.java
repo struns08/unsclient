@@ -52,17 +52,20 @@ final class ItemSearchData {
         }
         if(includeAll || Source.BACKPACKS.enabled()) for(var page:StorageAPI.INSTANCE.getBackpacks()) {
             int number=page.getIndex()+1;
-            for(var stack:page.getItems()) add(entries,stack,Source.BACKPACKS,"Backpack "+number,"bp "+number);
+            String location=StorageRenamer.location(StorageNameRules.Kind.BACKPACK,number);
+            for(var stack:page.getItems()) add(entries,stack,Source.BACKPACKS,location,"bp "+number);
         }
         if(includeAll || Source.ENDERCHEST.enabled()) for(var page:StorageAPI.INSTANCE.getEnderchests()) {
             int number=page.getIndex()+1;
-            for(var stack:page.getItems()) add(entries,stack,Source.ENDERCHEST,"Ender Chest "+number,"ec "+number);
+            String location=StorageRenamer.location(StorageNameRules.Kind.ENDER_CHEST,number);
+            for(var stack:page.getItems()) add(entries,stack,Source.ENDERCHEST,location,"ec "+number);
         }
         if(includeAll || Source.RIFT.enabled()) for(var page:StorageAPI.INSTANCE.getRiftStorage()) {
             int number=page.getIndex()+1;
             boolean inRift=tech.thatgravyboat.skyblockapi.api.location.LocationAPI.INSTANCE.getIsland()
                 ==tech.thatgravyboat.skyblockapi.api.location.SkyBlockIsland.THE_RIFT;
-            for(var stack:page.getItems()) add(entries,stack,Source.RIFT,"Rift Ender Chest "+number,inRift?"ec "+number:null);
+            String location=StorageRenamer.location(StorageNameRules.Kind.RIFT_CHEST,number);
+            for(var stack:page.getItems()) add(entries,stack,Source.RIFT,location,inRift?"ec "+number:null);
         }
         if(includeAll || Source.WARDROBE.enabled()) {
             var armor=ArmorWardrobeAPI.INSTANCE;

@@ -9,8 +9,11 @@ import java.util.*;
 import java.util.regex.Pattern;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.PlayerFaceExtractor;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.component.DataComponents;
@@ -32,6 +35,11 @@ public final class DungeonMenus {
     private static final List<Leap> leaps=new ArrayList<>();
     private static AbstractContainerScreen<?> current;
     private static int refreshed=-1,revision=-1;
+    private static final org.joml.Matrix3x2f screenToGui=new org.joml.Matrix3x2f();
+    private static LeapMenuRules.MapBox leapMap;
+    private static LeapMenuRules.Large largeLayout;
+    private static boolean consumeRelease;
+    private static long lastLeap;
     private static final Pattern PAGE=Pattern.compile("^\\((\\d{1,2})/\\d+\\)");
     private record History(int runs,int unopened,int rerolled) {}
     private static final Map<Integer,History> pages=new TreeMap<>();
@@ -39,23 +47,90 @@ public final class DungeonMenus {
     static int used;
     private DungeonMenus() {}
     static void reset() {clear();pages.clear();page=used=0;}
-    private static void clear() {current=null;rows.clear();marks.clear();leaps.clear();refreshed=revision=-1;}
+    private static void clear() {current=null;rows.clear();marks.clear();leaps.clear();leapMap=null;largeLayout=null;refreshed=revision=-1;}
+    public static boolean largeLeap(Screen screen) {
+        return screen instanceof AbstractContainerScreen<?> gui && gui.getMenu() instanceof ChestMenu
+            && active() && clean(screen.getTitle().getString()).equals("Spirit Leap") && on("leapOverlay.enableLeapOverlay")
+            && on("leapOverlay.showMap") && on("leapOverlay.largeMap");
+    }
+    private static List<LeapMenuRules.Target> targets() {
+        return DungeonMap.leapTargets().stream().map(t->new LeapMenuRules.Target(t.name(),t.x(),t.y(),
+            t.eligible()&&leaps.stream().anyMatch(l->l.online&&l.name.equals(t.name())))).toList();
+    }
+    private static String largeTarget(double x,double y) {
+        if(leapMap==null||!leapMap.contains(x,y)||isInBoss()||!on("leapOverlay.clickMap"))return null;
+        var list=targets();double mx=leapMap.localX(x),my=leapMap.localY(y);
+        String name=LeapMenuRules.target(list,mx,my,Math.max(8,12*128/leapMap.size()));
+        return name!=null?name:DungeonMap.leapRoomTarget(list,mx,my);
+    }
+    /** Called before vanilla processes outside-container clicks, which can drop a held stack. */
+    public static boolean mouseButton(Screen screen,MouseButtonEvent event,int action) {
+        if(largeLeap(screen)) {
+            // Every click belongs to the replacement UI, including empty areas and right-clicks.
+            if(action==InputConstants.RELEASE) {if(event.button()==InputConstants.MOUSE_BUTTON_LEFT)consumeRelease=false;return true;}
+            if(action!=InputConstants.PRESS||event.button()!=InputConstants.MOUSE_BUTTON_LEFT)return true;
+            consumeRelease=true;
+            if(current!=screen||largeLayout==null)return true;
+            if(largeLayout.close().contains(event.x(),event.y())) {screen.onClose();return true;}
+            int count=Math.min(4,leaps.size());
+            for(int i=0;i<count;i++) if(largeLayout.card(i,count).contains(event.x(),event.y())) {
+                if(leaps.get(i).online)leapTo(current,leaps.get(i).name);return true;
+            }
+            String name=largeTarget(event.x(),event.y());if(name!=null)leapTo(current,name);
+            return true;
+        }
+        if(event.button()!=InputConstants.MOUSE_BUTTON_LEFT) return false;
+        if(consumeRelease && action==InputConstants.RELEASE) {consumeRelease=false;return true;}
+        if(action!=InputConstants.PRESS || screen!=current || leapMap==null || !active()
+                || !on("leapOverlay.clickMap") || !on("leapOverlay.showMap") || !on("leapOverlay.enableLeapOverlay")) return false;
+        var local=screenToGui.transformPosition((float)event.x(),(float)event.y(),new org.joml.Vector2f());
+        if(!leapMap.contains(local.x,local.y)) return false;
+        consumeRelease=true;
+        var targets=targets();
+        String name=LeapMenuRules.target(targets,leapMap.localX(local.x),leapMap.localY(local.y),Math.max(6,7*128/leapMap.size()));
+        if(name!=null) leapTo(current,name);
+        return true;
+    }
+    private static void leapTo(AbstractContainerScreen<?> gui,String name) {
+        long now=System.nanoTime()/1_000_000;
+        if(now-lastLeap<750 || Minecraft.getInstance().gui.screen()!=gui || !clean(gui.getTitle().getString()).equals("Spirit Leap")) return;
+        for(var target:leaps) if(target.name.equals(name) && target.online) {
+            var slot=gui.getMenu().getSlot(target.index);
+            String lore=lore(slot.getItem()).toLowerCase(Locale.ROOT);
+            if(!slot.getItem().is(Items.PLAYER_HEAD) || !name(slot).equals(name) || lore.contains("dead") || lore.contains("offline")
+                || API.getTeammates().stream().anyMatch(p->p.getName().equals(name)&&p.getDead())) return;
+            lastLeap=now;
+            ((ContainerSlotClickAccessor)gui).uns$slotClicked(slot,slot.index,0,ContainerInput.PICKUP);
+            leaps.clear();leapMap=null;return;
+        }
+    }
     static void install(Screen screen) {
         if(!(screen instanceof AbstractContainerScreen<?> gui) || !(gui.getMenu() instanceof ChestMenu)) return;
         ScreenEvents.remove(screen).register(s->{if(current==s) clear();});
-        ScreenEvents.afterForeground(screen).register((s,g,x,y,delta)->{if(current==s && skyblock) draw(gui,g);});
+        ScreenEvents.afterForeground(screen).register((s,g,x,y,delta)->{
+            if(current!=s || !skyblock) return;
+            if(largeLeap(s))return;
+            // Fabric invokes this inside the container's translated foreground pose.
+            // Leap panels and their mouse bounds both use absolute screen coordinates.
+            if(!leaps.isEmpty()) {
+                g.pose().pushMatrix();g.pose().identity();draw(gui,g);g.pose().popMatrix();
+            } else draw(gui,g);
+        });
         ScreenKeyboardEvents.allowKeyPress(screen).register((s,event)->{
+            if(largeLeap(s) && (event.key()==InputConstants.KEY_ESCAPE || Minecraft.getInstance().options.keyInventory.matches(event))) {s.onClose();return false;}
+            if(largeLeap(s)) {
+                int n=event.key()-InputConstants.KEY_1;
+                if(on("leapOverlay.leapKeybinds")&&current==s&&n>=0&&n<leaps.size()&&n<4&&leaps.get(n).online)leapTo(gui,leaps.get(n).name);
+                return false; // Do not swap, drop or manipulate hidden inventory slots.
+            }
             if(current!=s || leaps.isEmpty() || !active() || !on("leapOverlay.leapKeybinds")) return true;
             int n=event.key()-InputConstants.KEY_1;
             if(n<0 || n>=leaps.size() || n>3) return true;
             var target=leaps.get(n);
-            var slot=gui.getMenu().getSlot(target.index);
-            if(target.online && name(slot).equals(target.name)) {
-                ((ContainerSlotClickAccessor)gui).uns$slotClicked(slot,slot.index,0,ContainerInput.PICKUP);
-                leaps.clear();
-            }
+            if(target.online) leapTo(gui,target.name);
             return false;
         });
+        ScreenMouseEvents.allowMouseScroll(screen).register((s,x,y,h,v)->!largeLeap(s));
     }
     static void chat(String s) {
         if(!active()) return;
@@ -184,7 +259,7 @@ public final class DungeonMenus {
         String key=on("leapOverlay.leapKeybinds")?Integer.toString(leaps.size()):"";
         int tint=online?DungeonMobs.classColor(name):0xff999999;
         mark(slot,key,status,tint);
-        rows.add(new Row(key+"  "+name+"  "+(p==null?"":p.getDungeonClass()+" ")+status,tint));
+        rows.add(new Row(key+"  "+name+"  "+(p==null||p.getDungeonClass()==null?"":p.getDungeonClass()+" ")+status,tint));
     }
     private static void listing(Slot slot,String name,String lore) {
         String all=name+"\n"+lore;
@@ -220,6 +295,17 @@ public final class DungeonMenus {
     }
     private static void draw(AbstractContainerScreen<?> gui,GuiGraphicsExtractor g) {
         var a=(ContainerSlotClickAccessor)gui;
+        screenToGui.set(g.pose()).invert();
+        leapMap=null;
+        if(!leaps.isEmpty() && on("leapOverlay.healthPanel")) healthPanel(gui,g);
+        if(!leaps.isEmpty() && on("leapOverlay.healthPanel")) {
+            // The health strip replaces the old left-hand health/class list.
+            if(on("leapOverlay.showMap")&&DungeonMap.available()) {
+                leapMap=LeapMenuRules.map(g.guiWidth(),g.guiHeight(),a.uns$leftPos(),a.uns$topPos(),a.uns$imageWidth());
+                if(leapMap!=null) {g.pose().pushMatrix();g.pose().translate(leapMap.x(),leapMap.y());g.pose().scale(leapMap.size()/128,leapMap.size()/128);DungeonMap.drawLeap(g);g.pose().popMatrix();}
+            }
+            return;
+        }
         var print=new ArrayList<>(rows);
         if(a.uns$hoveredSlot()!=null) {
             var m=marks.get(a.uns$hoveredSlot().index);
@@ -238,10 +324,71 @@ public final class DungeonMenus {
         int y=4;
         for(var r:print) {g.text(font,r.text,5,y,r.color|0xff000000,true);y+=11;}
         pose.popMatrix();
-        if(!leaps.isEmpty() && on("leapOverlay.showMap") && DungeonMap.available() && side>48) {
-            float factor=Math.min(1,(side-3)/128f);
-            pose.pushMatrix();pose.translate(a.uns$leftPos()+a.uns$imageWidth()+4,a.uns$topPos());
-            pose.scale(factor,factor);DungeonMap.draw(g,false);pose.popMatrix();
+        if(!leaps.isEmpty() && on("leapOverlay.showMap") && DungeonMap.available()) {
+            leapMap=LeapMenuRules.map(g.guiWidth(),g.guiHeight(),a.uns$leftPos(),a.uns$topPos(),a.uns$imageWidth());
+            if(leapMap!=null) {
+                pose.pushMatrix();pose.translate(leapMap.x(),leapMap.y());
+                pose.scale(leapMap.size()/128,leapMap.size()/128);DungeonMap.drawLeap(g);pose.popMatrix();
+            }
         }
+    }
+    private static void healthPanel(AbstractContainerScreen<?> gui,GuiGraphicsExtractor g) {
+        var a=(ContainerSlotClickAccessor)gui;
+        int count=Math.min(4,leaps.size());if(count==0 || a.uns$topPos()<18) return;
+        int card=94,w=card*count+8,h=34;
+        float scale=Math.min(1,Math.min((g.guiWidth()-8f)/w,(a.uns$topPos()-6f)/h));
+        float x=Math.clamp(a.uns$leftPos()+a.uns$imageWidth()/2f-w*scale/2,4,g.guiWidth()-w*scale-4);
+        healthPanelAt(g,x,a.uns$topPos()-h*scale-4,scale,count,null,false);
+    }
+    private static void healthPanelAt(GuiGraphicsExtractor g,float x,float y,float scale,int count,String hovered,boolean buttons) {
+        var mc=Minecraft.getInstance();var health=LeapMenuRules.health(board(mc));int card=94,w=card*count+8,h=34;
+        var pose=g.pose();pose.pushMatrix();pose.translate(x,y);pose.scale(scale,scale);
+        leapPanel(g,0,0,w,h);
+        for(int i=0;i<count;i++) {
+            var l=leaps.get(i);int dx=6+i*card;
+            if(buttons&&l.name.equals(hovered))g.fill(dx-2,2,dx+card-2,h-2,l.online?0x6655bb88:0x44555555);
+            var mate=API.getTeammates().stream().filter(p->p.getName().equals(l.name)).findFirst().orElse(null);
+            var info=mc.getConnection()==null?null:mc.getConnection().getPlayerInfo(l.name);
+            if(info!=null) PlayerFaceExtractor.extractRenderState(g,info.getSkin(),dx,9,16);
+            String name=l.name;while(mc.font.width(leapText(name))>68 && name.length()>1) name=name.substring(0,name.length()-1);
+            boolean dead=mate!=null&&mate.getDead();
+            g.text(mc.font,leapText(name),dx+20,6,l.online&&!dead?DungeonMobs.classColor(l.name):0xff999999,false);
+            String value=dead?"Dead":!l.online?"Offline / dead":buttons&&!on("leapOverlay.healthPanel")?"Click to leap":health.containsKey(l.name)?health.get(l.name)+" HP":"HP unavailable";
+            g.text(mc.font,leapText(value),dx+20,20,!l.online||dead?0xffee7777:health.containsKey(l.name)?0xff55dd88:0xffaaaaaa,false);
+        }
+        pose.popMatrix();
+    }
+    /** Keep the server container alive, replacing its painting rather than opening another screen. */
+    public static boolean replaceLeapRender(AbstractContainerScreen<?> gui,GuiGraphicsExtractor g,int mx,int my) {
+        if(!largeLeap(gui))return false;
+        update(gui);
+        largeLayout=LeapMenuRules.large(g.guiWidth(),g.guiHeight(),Math.min(4,leaps.size()));leapMap=largeLayout.map();
+        var mc=Minecraft.getInstance();var pose=g.pose();pose.pushMatrix();pose.identity();screenToGui.identity();
+        g.fill(0,0,g.guiWidth(),g.guiHeight(),0xc010141c);
+        g.centeredText(mc.font,leapText("SPIRIT LEAP"),g.guiWidth()/2,12,0xffeeeeff);
+        var close=largeLayout.close();leapPanel(g,(int)close.x(),(int)close.y(),(int)close.width(),(int)close.height());
+        g.text(mc.font,"×",(int)close.x()+7,(int)close.y()+5,close.contains(mx,my)?0xffff8888:0xffeeeeee,false);
+        String hovered=largeTarget(mx,my);int count=Math.min(4,leaps.size());
+        for(int i=0;i<count;i++)if(largeLayout.card(i,count).contains(mx,my))hovered=leaps.get(i).name;
+        if(count>0) {
+            var row=largeLayout.health();healthPanelAt(g,row.x(),row.y(),row.width()/(94*count+8),count,hovered,true);
+        } else g.centeredText(mc.font,leapText("Loading teammates…"),g.guiWidth()/2,43,0xffbbbbbb);
+        leapPanel(g,(int)leapMap.x()-3,(int)leapMap.y()-3,(int)leapMap.size()+6,(int)leapMap.size()+6);
+        if(DungeonMap.available()&&!isInBoss()) {
+            pose.pushMatrix();pose.translate(leapMap.x(),leapMap.y());pose.scale(leapMap.size()/128,leapMap.size()/128);
+            DungeonMap.drawLargeLeap(g);
+            if(hovered!=null)for(var target:targets())if(target.name().equals(hovered)) {
+                int x=target.x()-8,y=target.y()-8;
+                g.fill(x,y,x+16,y+1,0xff55ff88);g.fill(x,y+15,x+16,y+16,0xff55ff88);
+                g.fill(x,y,x+1,y+16,0xff55ff88);g.fill(x+15,y,x+16,y+16,0xff55ff88);
+            }
+            pose.popMatrix();
+        } else {
+            g.fill((int)leapMap.x(),(int)leapMap.y(),(int)(leapMap.x()+leapMap.size()),(int)(leapMap.y()+leapMap.size()),0xe0182028);
+            g.centeredText(mc.font,leapText(isInBoss()?"Boss room — choose a teammate above":"Waiting for dungeon map…"),g.guiWidth()/2,(int)(leapMap.y()+leapMap.size()/2),0xffcccccc);
+        }
+        String hint=hovered!=null?"Leap to "+hovered:on("leapOverlay.clickMap")?"Click a teammate, their head or their room":"Click a teammate above";
+        g.centeredText(mc.font,leapText(hint),g.guiWidth()/2,(int)(leapMap.y()+leapMap.size()+10),0xffdddddd);
+        pose.popMatrix();return true;
     }
 }

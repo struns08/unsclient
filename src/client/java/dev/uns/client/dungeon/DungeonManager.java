@@ -34,6 +34,7 @@ public final class DungeonManager {
     static final PrimitiveCollector DRAW=new PrimitiveCollector();
     private static ClientLevel world;
     private static boolean running;
+    private static final DungeonSessionState SESSION=new DungeonSessionState();
     static boolean hub,skyblock;
     static int ticks;
     static String floor="";
@@ -82,7 +83,8 @@ public final class DungeonManager {
             return InteractionResult.PASS;
         });
         LevelExtractionEvents.END_EXTRACTION.register(context->{
-            if(!skyblock || Minecraft.getInstance().gui.hud.isHidden()) return;
+            var mc=Minecraft.getInstance();
+            if(!skyblock || mc.player==null || mc.level!=world || mc.gui.hud.isHidden()) return;
             if(hub) DungeonSecrets.race();
             if(!running) return;
             for(var puzzle:DungeonPuzzle.ALL) if(puzzle.shouldSolve()) puzzle.extractRendering(DRAW);
@@ -96,20 +98,23 @@ public final class DungeonManager {
             BloodCampHelper.extractRendering(DRAW);
         });
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("uns","dungeons"),(g,d)->{
-            if(skyblock && !Minecraft.getInstance().gui.hud.isHidden()) DungeonHud.draw(g);
+            var mc=Minecraft.getInstance();
+            if(skyblock && mc.player!=null && mc.level==world && !mc.gui.hud.isHidden()) DungeonHud.draw(g);
         });
         ScreenEvents.AFTER_INIT.register((mc,s,w,h)->DungeonMenus.install(s));
     }
     static String clean(String raw) {return raw.replaceAll("§.","").strip();}
-    public static void tick(Minecraft mc,boolean inSkyblock) {
+    public static void tick(Minecraft mc,boolean modulesEnabled,boolean inSkyblock) {
         var island=LocationAPI.INSTANCE.getIsland();
-        boolean active=inSkyblock && island==SkyBlockIsland.THE_CATACOMBS;
-        if(mc.level!=world || running!=active || skyblock!=inSkyblock) {
-            reset();world=mc.level;running=active;skyblock=inSkyblock;
-            if(running) DungeonMap.enter();
-        }
-        hub=inSkyblock && island==SkyBlockIsland.DUNGEON_HUB;
-        if(!skyblock) return;
+        var signal=island==null?DungeonSessionState.Island.UNKNOWN:island==SkyBlockIsland.THE_CATACOMBS?DungeonSessionState.Island.CATACOMBS:
+            island==SkyBlockIsland.DUNGEON_HUB?DungeonSessionState.Island.DUNGEON_HUB:DungeonSessionState.Island.OTHER;
+        signal=DungeonContextRules.classify(signal,board(mc));
+        var state=SESSION.update(mc.level,tech.thatgravyboat.skyblockapi.api.profile.profile.ProfileAPI.INSTANCE.getProfileUuid(),modulesEnabled,mc.player!=null,
+            inSkyblock || LocationAPI.INSTANCE.isOnSkyBlock(),signal,System.nanoTime()/1_000_000L);
+        if(state.reset())resetRunData();
+        world=mc.level;running=state.active();skyblock=state.skyblock();hub=state.hub();
+        if(state.entered())DungeonMap.enter();
+        if(!skyblock || mc.player==null || mc.level==null) return;
         ticks++;
         DungeonParty.tick(mc);
         DungeonRun.cooldown();
@@ -131,13 +136,16 @@ public final class DungeonManager {
         }
     }
     public static void reset() {
+        SESSION.clear();resetRunData();
+    }
+    private static void resetRunData() {
         running=hub=skyblock=false;world=null;previous=null;floor="";ticks=spring=0;lastServerTick=0;
         DungeonSecrets.reset();DungeonRun.reset();DungeonMobs.reset();BloodCampHelper.reset();DungeonMap.reset();
         DungeonMenus.reset();DungeonParty.reset();
         SimonSays.reset();ArrowAlign.reset();TargetPractice.reset();
     }
     public static boolean active() {return running;}
-    static boolean isInBoss() {return running && (API.getInBoss() || DungeonRun.boss);}
+    static boolean isInBoss() {return running && DungeonRun.boss;}
     static boolean floor7() {return floor.endsWith("7");}
     static Room getCurrentRoom() {return DungeonSecrets.current;}
     static boolean isCurrentRoomMatched() {return getCurrentRoom()!=null;}
